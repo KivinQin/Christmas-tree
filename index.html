@@ -12,22 +12,40 @@
 <title>粒子圣诞树 · Merry Christmas</title>
 <style>
   :root {
+    /* Apple-style Liquid Glass: completely clear and colourless — no tint of
+       its own, the scene behind it shows through blurred and brightened,
+       and the material reads from its edges: a bright specular rim all
+       round (strongest on top), light pooling along the lower edge, and a
+       soft drop shadow lifting it off the background. */
     --glass-bg:
-      linear-gradient(135deg, rgba(255,255,255,.16), rgba(255,255,255,.05) 38%, rgba(255,255,255,.02) 62%, rgba(255,214,130,.09)),
-      rgba(14, 24, 40, .36);
-    --glass-border: rgba(255,255,255,.24);
+      linear-gradient(135deg, rgba(255,255,255,.13), rgba(255,255,255,.04) 34%,
+        rgba(255,255,255,.015) 58%, rgba(255,255,255,.07)),
+      rgba(10,12,16,.08);
+    /* denser text (settings, toast, status readouts) gets a slightly deeper
+       veil so paragraphs stay readable; menu bar and player stay clearest */
+    --glass-bg-deep:
+      linear-gradient(135deg, rgba(255,255,255,.13), rgba(255,255,255,.04) 34%,
+        rgba(255,255,255,.015) 58%, rgba(255,255,255,.07)),
+      rgba(10,12,16,.24);
+    --glass-border: rgba(255,255,255,.46);
     --glass-shadow:
-      inset 0 1px 0 rgba(255,255,255,.5),
-      inset 0 -1px 0 rgba(255,255,255,.07),
-      inset 1px 0 0 rgba(255,255,255,.13),
-      inset -1px 0 0 rgba(255,255,255,.13),
-      inset 0 12px 24px -12px rgba(255,255,255,.22),
-      0 20px 48px rgba(0,0,0,.46), 0 3px 12px rgba(0,0,0,.3);
-    --pill-bg: linear-gradient(180deg, rgba(255,255,255,.18), rgba(255,255,255,.06) 55%, rgba(255,255,255,.02));
+      inset 0 1px 0 rgba(255,255,255,.78),
+      inset 0 -1px 0 rgba(255,255,255,.24),
+      inset 1px 0 0 rgba(255,255,255,.30),
+      inset -1px 0 0 rgba(255,255,255,.30),
+      inset 0 16px 30px -16px rgba(255,255,255,.22),
+      inset 0 -20px 30px -20px rgba(255,255,255,.12),
+      0 24px 54px rgba(0,0,0,.42), 0 4px 16px rgba(0,0,0,.28);
+    --pill-bg: linear-gradient(180deg, rgba(255,255,255,.15), rgba(255,255,255,.05) 52%, rgba(255,255,255,.015));
     --pill-shadow:
-      inset 0 1px 0 rgba(255,255,255,.45),
-      inset 0 -1px 1px rgba(0,0,0,.16),
-      0 4px 14px rgba(0,0,0,.22);
+      inset 0 1px 0 rgba(255,255,255,.60),
+      inset 0 -1px 0 rgba(255,255,255,.16),
+      inset 1px 0 0 rgba(255,255,255,.20),
+      inset -1px 0 0 rgba(255,255,255,.20),
+      0 5px 16px rgba(0,0,0,.24);
+    /* springy morph for the player card growing/shrinking between its
+       expanded card and collapsed capsule, like iOS Control Centre */
+    --morph: .58s cubic-bezier(.3,1.16,.32,1);
   }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
   html, body { height: 100%; }
@@ -66,19 +84,27 @@
     background: var(--glass-bg);
     border: 1px solid var(--glass-border);
     box-shadow: var(--glass-shadow);
-    backdrop-filter: blur(22px) saturate(185%) brightness(1.07);
-    -webkit-backdrop-filter: blur(22px) saturate(185%) brightness(1.07);
+    backdrop-filter: blur(12px) saturate(170%) brightness(1.06);
+    -webkit-backdrop-filter: blur(12px) saturate(170%) brightness(1.06);
   }
   /* specular sheen sweeping from the top edge, like light bending over glass */
   .bar::before, .now::before, .panel::before, .toast::before {
     content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
     background:
-      radial-gradient(120% 60% at 18% -10%, rgba(255,255,255,.28), rgba(255,255,255,0) 55%),
-      linear-gradient(180deg, rgba(255,255,255,.14), rgba(255,255,255,0) 42%);
+      radial-gradient(120% 60% at 16% -12%, rgba(255,255,255,.26), rgba(255,255,255,0) 55%),
+      radial-gradient(90% 55% at 88% 112%, rgba(255,255,255,.10), rgba(255,255,255,0) 60%),
+      linear-gradient(180deg, rgba(255,255,255,.11), rgba(255,255,255,0) 42%);
+  }
+  /* a hairline of refracted light hugging the bottom edge */
+  .bar::after, .now::after, .toast::after {
+    content: ""; position: absolute; left: 9%; right: 9%; bottom: 0; height: 1px;
+    border-radius: 999px; pointer-events: none;
+    background: linear-gradient(90deg, rgba(255,255,255,0), rgba(255,255,255,.6), rgba(255,255,255,0));
   }
   .bar > *, .now > *, .panel > * { position: relative; z-index: 1; }
+  .panel, .toast { background: var(--glass-bg-deep); }
   @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-    .bar, .now, .panel, .toast { background: rgba(12, 22, 38, .88); }
+    .bar, .now, .panel, .toast { background: rgba(30, 30, 32, .9); }
   }
 
   /* bottom control bar */
@@ -86,25 +112,29 @@
     position: fixed; left: 50%; transform: translateX(-50%); z-index: 8;
     bottom: calc(16px + max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)));
     display: flex; flex-wrap: wrap; justify-content: center; gap: 8px;
-    max-width: min(96vw, 920px); padding: 10px 12px; border-radius: 30px;
+    /* max-content: without it the fixed bar shrink-wraps to the space right
+       of centre and wraps into two rows even on wide screens */
+    width: max-content; max-width: min(97vw, 1120px); padding: 9px 10px; border-radius: 32px;
   }
   .btn {
-    appearance: none; border: 1px solid rgba(255,255,255,.2); background: var(--pill-bg);
-    box-shadow: var(--pill-shadow);
-    color: #f6efdd; font-size: 13.5px; padding: 9px 15px; min-height: 38px; border-radius: 999px;
+    appearance: none; border: 1px solid rgba(255,255,255,.24); background: var(--pill-bg);
+    box-shadow: var(--pill-shadow); text-shadow: 0 1px 10px rgba(0,0,0,.55), 0 0 2px rgba(0,0,0,.4);
+    color: #ffffff; font-size: 13px; padding: 8px 13px; min-height: 38px; border-radius: 999px;
     cursor: pointer; display: inline-flex; align-items: center; gap: 7px; white-space: nowrap;
     transition: background .25s, border-color .25s, transform .18s cubic-bezier(.2,1.4,.4,1), box-shadow .25s;
   }
-  .btn:hover { background: linear-gradient(180deg, rgba(255,255,255,.28), rgba(255,214,130,.12) 60%, rgba(255,214,130,.05));
-    border-color: rgba(255,230,170,.5); }
+  .btn:hover { background: linear-gradient(180deg, rgba(255,255,255,.24), rgba(255,255,255,.10) 60%, rgba(255,255,255,.04));
+    border-color: rgba(255,255,255,.55); }
   .btn:active { transform: scale(.94); }
   .btn:focus-visible, .now button:focus-visible, .modal .nav:focus-visible {
-    outline: 2px solid rgba(255,214,130,.85); outline-offset: 2px; }
+    outline: 2px solid rgba(255,255,255,.9); outline-offset: 2px; }
+  /* toggled-on pills fill solid white with dark text, like an active
+     Control Centre toggle — still colourless */
   .btn.on {
-    background: linear-gradient(180deg, rgba(255,226,160,.42), rgba(255,205,100,.2) 60%, rgba(255,190,70,.12));
-    border-color: rgba(255,222,150,.7); color: #fff3d4;
-    box-shadow: inset 0 1px 0 rgba(255,255,255,.65), inset 0 -1px 1px rgba(120,80,0,.25),
-      0 4px 18px rgba(255,190,70,.28);
+    background: linear-gradient(180deg, #ffffff, rgba(255,255,255,.88));
+    border-color: rgba(255,255,255,.95); color: #141414; text-shadow: none;
+    box-shadow: inset 0 1px 0 #ffffff, inset 0 -1px 2px rgba(0,0,0,.14),
+      0 6px 20px rgba(255,255,255,.22), 0 3px 10px rgba(0,0,0,.25);
   }
   .btn .dot { width: 8px; height: 8px; border-radius: 50%; background: currentColor; opacity: .35; }
   .btn.on .dot { opacity: 1; box-shadow: 0 0 8px currentColor; }
@@ -112,52 +142,143 @@
   .swatches i { width: 12px; height: 12px; border-radius: 50%; display: block; border: 1px solid rgba(255,255,255,.45);
     box-shadow: inset 0 1px 2px rgba(255,255,255,.6); }
 
-  /* now-playing panel for a user-chosen local audio file: right edge, vertically
+  /* now-playing panel shared by the default synth music and a user-chosen
+     local audio file: right edge, vertically
      centred, so it never sits over the bottom menu bar */
+  /* windows open/close with opacity + transform transitions (GPU-composited,
+     so they stay smooth over the animated canvas). showWindow() adds .show
+     (display, at the transition's start state) a frame before .in (settled
+     visible state), and only drops .show after the exit finishes — closed
+     windows are display:none, open ones never pop in with a stutter. */
   .now {
-    position: fixed; right: 16px; top: 50%; transform: translateY(-50%); z-index: 6; display: none;
-    flex-direction: column; align-items: stretch; gap: 9px; width: 186px;
-    max-height: calc(100dvh - 240px); overflow-y: auto;
-    padding: 16px 12px 14px; border-radius: 28px; text-align: center; font-size: 13px;
+    position: fixed; right: 16px; top: 50%; z-index: 6; display: none;
+    transform: translateY(-50%) translateX(22px) scale(.96);
+    opacity: 0; pointer-events: none;
+    flex-direction: column; align-items: stretch; gap: 10px; width: 202px;
+    max-height: calc(100dvh - 240px); overflow-y: auto; scrollbar-width: none;
+    padding: 18px 16px 16px; border-radius: 34px; text-align: center; font-size: 13px;
+    will-change: transform, opacity;
+    transition: width var(--morph), right var(--morph),
+      padding var(--morph), border-radius var(--morph), gap var(--morph),
+      opacity .34s ease, transform .46s cubic-bezier(.22,1,.36,1);
   }
-  .now.show { display: flex; animation: glassIn .45s cubic-bezier(.2,1.3,.35,1); }
-  @keyframes glassIn { from { opacity: 0; transform: translateY(-50%) scale(.9); } }
+  .now::-webkit-scrollbar { display: none; }
+  .now.show { display: flex; }
+  .now.show.in { opacity: 1; pointer-events: auto; transform: translateY(-50%); }
+  /* collapse / expand handle: top-right corner when open, slides to the
+     top centre of the slim strip when collapsed, chevron flips over */
+  .now .collapse-btn {
+    position: absolute; top: 10px; right: 10px; z-index: 2;
+    appearance: none; width: 30px; height: 30px; padding: 0; border-radius: 50%;
+    display: grid; place-items: center; cursor: pointer; color: #ffffff;
+    border: 1px solid rgba(255,255,255,.22); background: var(--pill-bg); box-shadow: var(--pill-shadow);
+    transition: right var(--morph), transform var(--morph),
+      background .25s, border-color .25s;
+  }
+  .now .collapse-btn svg { width: 16px; height: 16px; display: block;
+    transition: transform .52s cubic-bezier(.34,1.4,.64,1); }
+  .now .collapse-btn:hover { background: linear-gradient(180deg, rgba(255,255,255,.26), rgba(255,255,255,.11) 60%, rgba(255,255,255,.04));
+    border-color: rgba(255,255,255,.6); }
+  .now .collapse-btn:active { transform: scale(.9); }
+  .now.collapsed .collapse-btn { right: 50%; transform: translateX(50%); }
+  .now.collapsed .collapse-btn:active { transform: translateX(50%) scale(.9); }
+  .now.collapsed .collapse-btn svg { transform: rotate(180deg); }
+  /* clear-glass artwork tile, like the placeholder artwork in Apple's
+     Now Playing card: a rounded square of brighter glass, white note */
   .now .note {
-    align-self: center; width: 38px; height: 38px; border-radius: 50%; flex: none;
-    display: grid; place-items: center; color: #ffdf9e;
-    background: linear-gradient(160deg, rgba(255,230,170,.4), rgba(255,205,100,.12) 60%, rgba(255,255,255,.05));
-    border: 1px solid rgba(255,228,160,.55);
-    box-shadow: inset 0 1px 0 rgba(255,255,255,.7), 0 6px 18px rgba(255,190,70,.25);
+    align-self: center; width: 46px; height: 46px; border-radius: 14px; flex: none;
+    display: grid; place-items: center; color: #ffffff;
+    background: linear-gradient(160deg, rgba(255,255,255,.20), rgba(255,255,255,.07) 58%, rgba(255,255,255,.02));
+    border: 1px solid rgba(255,255,255,.38);
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.75), inset 0 -1px 0 rgba(255,255,255,.18),
+      0 8px 20px rgba(0,0,0,.28);
+    transition: width var(--morph), height var(--morph), border-radius var(--morph);
   }
-  .now .note svg { width: 18px; height: 18px; }
+  .now .note svg { width: 21px; height: 21px; filter: drop-shadow(0 1px 5px rgba(0,0,0,.35)); }
+  .now.is-playing .note { animation: notePulse 1.6s ease-in-out infinite; }
+  @keyframes notePulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.09); } }
+  /* song name + seek bar fold away together when the player collapses */
+  .now .collapsible {
+    display: flex; flex-direction: column; gap: 9px; flex: none;
+    max-height: 150px; opacity: 1; overflow: hidden;
+    transition: max-height var(--morph), opacity .32s ease,
+      transform var(--morph), margin var(--morph);
+  }
+  .now.collapsed .collapsible {
+    max-height: 0; opacity: 0; transform: translateX(18px); margin: -4px 0; pointer-events: none;
+  }
   .now .name {
-    color: #fff0cd; line-height: 1.45; overflow: hidden; overflow-wrap: anywhere;
+    color: #ffffff; font-weight: 600; line-height: 1.45; overflow: hidden; overflow-wrap: anywhere;
     display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical;
-    text-shadow: 0 1px 6px rgba(0,0,0,.45);
+    text-shadow: 0 1px 10px rgba(0,0,0,.6), 0 0 2px rgba(0,0,0,.45);
   }
   /* icon-only transport controls: swap · play/pause · restore default */
-  .now .controls { display: flex; align-items: center; justify-content: center; gap: 10px; flex: none; }
+  .now .controls { display: flex; align-items: center; justify-content: center; gap: 14px; flex: none;
+    transition: gap var(--morph); }
+  /* expanded card: bare white glyphs with no button chrome, like Apple's
+     expanded Now Playing card — grey-white sides, full-white centre */
   .now .icon-btn {
-    appearance: none; flex: none; width: 40px; height: 40px; padding: 0; border-radius: 50%;
-    display: grid; place-items: center; cursor: pointer; color: #f6efdd;
-    border: 1px solid rgba(255,255,255,.22); background: var(--pill-bg); box-shadow: var(--pill-shadow);
-    transition: background .25s, border-color .25s, transform .18s cubic-bezier(.2,1.4,.4,1), box-shadow .25s;
+    appearance: none; flex: none; width: 42px; height: 42px; padding: 0; border-radius: 50%;
+    display: grid; place-items: center; cursor: pointer; color: rgba(255,255,255,.78); overflow: hidden;
+    border: 1px solid transparent; background: transparent; box-shadow: none;
+    transition: background .4s ease, border-color .4s ease, color .25s ease,
+      transform .18s cubic-bezier(.2,1.4,.4,1), box-shadow .4s ease,
+      width var(--morph), height var(--morph), opacity .3s ease;
   }
-  .now .icon-btn svg { width: 19px; height: 19px; display: block; }
-  .now .icon-btn svg[hidden] { display: none; }
-  .now .icon-btn:hover { background: linear-gradient(180deg, rgba(255,255,255,.3), rgba(255,214,130,.14) 60%, rgba(255,214,130,.05));
-    border-color: rgba(255,230,170,.55); }
+  .now .icon-btn svg { width: 20px; height: 20px; display: block; flex: none;
+    filter: drop-shadow(0 1px 6px rgba(0,0,0,.4)); }
+  .now .icon-btn:hover { color: #ffffff; background: rgba(255,255,255,.10);
+    border-color: rgba(255,255,255,.28); }
   .now .icon-btn:active { transform: scale(.9); }
-  .now .icon-btn.main {
-    width: 56px; height: 56px; color: #3a2a08;
-    background: linear-gradient(165deg, rgba(255,244,205,.95), rgba(255,214,120,.85) 55%, rgba(255,190,80,.8));
-    border-color: rgba(255,240,200,.85);
-    box-shadow: inset 0 1px 0 rgba(255,255,255,.95), inset 0 -2px 4px rgba(160,105,10,.35),
-      0 10px 26px rgba(255,190,70,.4), 0 3px 10px rgba(0,0,0,.3);
+  .now .icon-btn.main { width: 60px; height: 60px; color: #ffffff; }
+  .now .icon-btn.main:hover { background: rgba(255,255,255,.09); }
+  /* play and pause are two separate icons stacked in one spot, Apple-style:
+     while PLAYING the button shows ⏸ (tap to pause), while PAUSED it shows
+     ▶ (tap to play); they cross-fade with a springy scale + quarter-turn */
+  .now .icon-btn.main .ic-wrap { position: relative; display: block; width: 31px; height: 31px; flex: none;
+    filter: drop-shadow(0 2px 10px rgba(0,0,0,.4));
+    transition: width var(--morph), height var(--morph); }
+  .now .icon-btn.main .ic-wrap svg {
+    position: absolute; inset: 0; width: 100%; height: 100%;
+    transition: opacity .3s ease, transform .42s cubic-bezier(.34,1.56,.64,1);
   }
-  .now .icon-btn.main svg { width: 25px; height: 25px; }
-  .now .icon-btn.main:hover { filter: brightness(1.06); }
-  /* seek bar: gold fill up to --p, glass thumb + generous hit area for touch */
+  .now .icon-btn.main.is-playing .ic-pause { opacity: 1; transform: scale(1) rotate(0deg); }
+  .now .icon-btn.main.is-playing .ic-play { opacity: 0; transform: scale(.35) rotate(-80deg); }
+  .now .icon-btn.main.is-paused .ic-play { opacity: 1; transform: scale(1) rotate(0deg); }
+  .now .icon-btn.main.is-paused .ic-pause { opacity: 0; transform: scale(.35) rotate(80deg); }
+  .now .icon-btn.main.pop { animation: togglePop .42s cubic-bezier(.34,1.56,.64,1); }
+  @keyframes togglePop { 0% { transform: scale(1); } 35% { transform: scale(.86); } 100% { transform: scale(1); } }
+  /* slim vertical progress track, only visible in the collapsed strip */
+  .now .mini-progress {
+    align-self: center; flex: none; width: 4px; height: 0; opacity: 0; margin: -4px 0;
+    border-radius: 999px; background: rgba(255,255,255,.24); position: relative; overflow: hidden;
+    transition: height var(--morph), opacity .32s ease, margin var(--morph);
+  }
+  .now .mini-progress i {
+    position: absolute; left: 0; bottom: 0; width: 100%; height: var(--p, 0%);
+    border-radius: 999px; background: linear-gradient(0deg, rgba(255,255,255,.75), #ffffff);
+  }
+  /* collapsed: a floating clear-glass capsule hovering off the right edge,
+     like the compact Now Playing card in Control Centre — expand handle,
+     artwork tile, play/pause in a glass disc and the mini progress */
+  .now.collapsed {
+    right: 12px; width: 64px; padding: 52px 8px 14px; gap: 10px;
+    border-radius: 32px;
+  }
+  .now.collapsed .note { width: 36px; height: 36px; border-radius: 11px; }
+  .now.collapsed .note svg { width: 17px; height: 17px; }
+  .now.collapsed .controls { gap: 0; }
+  .now.collapsed .icon-btn:not(.main) {
+    width: 0; height: 0; opacity: 0; transform: scale(.4); border-width: 0; pointer-events: none;
+  }
+  .now.collapsed .icon-btn.main {
+    width: 48px; height: 48px;
+    background: var(--pill-bg); border-color: rgba(255,255,255,.38);
+    box-shadow: var(--pill-shadow);
+  }
+  .now.collapsed .icon-btn.main .ic-wrap { width: 23px; height: 23px; }
+  .now.collapsed .mini-progress { height: 54px; opacity: 1; margin: 0; }
+  /* seek bar: white fill up to --p, glass thumb + generous hit area for touch */
   .now .progress { flex: none; }
   .now input[type="range"] {
     -webkit-appearance: none; appearance: none; display: block;
@@ -166,101 +287,167 @@
   .now input[type="range"]:disabled { opacity: .4; cursor: default; }
   .now input[type="range"]::-webkit-slider-runnable-track {
     height: 6px; border-radius: 999px;
-    background: linear-gradient(to right, #ffd97a var(--p, 0%), rgba(255,255,255,.2) var(--p, 0%));
+    background: linear-gradient(to right, #ffffff var(--p, 0%), rgba(255,255,255,.28) var(--p, 0%));
     box-shadow: inset 0 1px 2px rgba(0,0,0,.35), 0 1px 0 rgba(255,255,255,.18);
   }
   .now input[type="range"]::-webkit-slider-thumb {
     -webkit-appearance: none; appearance: none; width: 18px; height: 18px; margin-top: -6px;
     border-radius: 50%; border: 1px solid rgba(255,255,255,.8);
-    background: radial-gradient(circle at 32% 28%, #ffffff, #ffe9b8 55%, #f3c96a);
-    box-shadow: inset 0 1px 1px rgba(255,255,255,.9), 0 2px 10px rgba(255,205,100,.7), 0 1px 4px rgba(0,0,0,.35);
+    background: radial-gradient(circle at 32% 28%, #ffffff, rgba(255,255,255,.92) 55%, rgba(235,235,238,.95));
+    box-shadow: inset 0 1px 1px rgba(255,255,255,.95), 0 2px 10px rgba(255,255,255,.45), 0 1px 4px rgba(0,0,0,.35);
   }
   .now input[type="range"]::-moz-range-track {
     height: 6px; border-radius: 999px; background: rgba(255,255,255,.2);
     box-shadow: inset 0 1px 2px rgba(0,0,0,.35);
   }
   .now input[type="range"]::-moz-range-progress {
-    height: 6px; border-radius: 999px; background: #ffd97a;
+    height: 6px; border-radius: 999px; background: #ffffff;
   }
   .now input[type="range"]::-moz-range-thumb {
     width: 16px; height: 16px; border-radius: 50%; border: 1px solid rgba(255,255,255,.8);
-    background: radial-gradient(circle at 32% 28%, #ffffff, #ffe9b8 55%, #f3c96a);
-    box-shadow: 0 2px 10px rgba(255,205,100,.7), 0 1px 4px rgba(0,0,0,.35);
+    background: radial-gradient(circle at 32% 28%, #ffffff, rgba(255,255,255,.92) 55%, rgba(235,235,238,.95));
+    box-shadow: 0 2px 10px rgba(255,255,255,.45), 0 1px 4px rgba(0,0,0,.35);
   }
   .now .times {
     display: flex; justify-content: space-between; margin-top: -3px;
-    font-size: 11px; color: rgba(243,234,216,.7); font-variant-numeric: tabular-nums;
+    font-size: 11px; color: rgba(255,255,255,.72); font-variant-numeric: tabular-nums;
+    text-shadow: 0 1px 8px rgba(0,0,0,.6);
   }
-  .now .times .cur { color: #ffe9b8; }
-  /* keep the camera preview clear of the right-edge player */
-  body.custom-music .cam { right: auto; left: 16px; }
+  .now .times .cur { color: #ffffff; }
+  /* screen fill-light for dark rooms: brightens the edges of the display so
+     the front camera can see the hand; centre stays clear for the tree */
+  .fill-light {
+    position: fixed; inset: 0; z-index: 4; pointer-events: none; opacity: 0;
+    transition: opacity .8s ease;
+    background:
+      radial-gradient(ellipse 62% 58% at 50% 46%, rgba(255,252,240,0) 52%, rgba(255,250,232,.5) 100%),
+      linear-gradient(rgba(255,250,235,.16), rgba(255,250,235,.16));
+  }
+  .fill-light.show { opacity: 1; }
 
+  /* settings dock to the LEFT edge, below the title and above the camera
+     preview: the tree stays visible in the centre, the player owns the
+     right edge and the menu bar owns the bottom */
   .panel {
-    position: fixed; left: 50%; transform: translateX(-50%) translateY(8px); z-index: 6; opacity: 0; pointer-events: none;
-    bottom: calc(84px + max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)));
-    width: min(92vw, 380px); padding: 18px 20px; border-radius: 28px;
-    font-size: 13px; display: none;
-    transition: opacity .3s, transform .35s cubic-bezier(.2,1.3,.35,1);
+    position: fixed; left: 18px; top: 152px; z-index: 7;
+    transform: translateX(-18px) scale(.97); transform-origin: top left;
+    opacity: 0; pointer-events: none;
+    width: min(86vw, 314px); max-height: calc(100dvh - 258px); overflow-y: auto;
+    padding: 16px 18px; border-radius: 28px; scrollbar-width: thin;
+    font-size: 13px; display: none; will-change: transform, opacity;
+    text-shadow: 0 1px 8px rgba(0,0,0,.5);
+    transition: opacity .3s ease, transform .44s cubic-bezier(.22,1,.36,1);
   }
-  .panel.show { display: block; opacity: 1; transform: translateX(-50%) translateY(0); pointer-events: auto; }
-  .panel label { display: flex; justify-content: space-between; color: rgba(246,239,221,.92); margin-bottom: 8px; }
-  .panel input[type="range"] { width: 100%; accent-color: #ffcd64; height: 32px; }
+  .panel.show { display: block; }
+  .panel.show.in { opacity: 1; transform: none; pointer-events: auto; }
+  .panel .panel-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+  .panel .panel-head h2 { margin: 0; font-size: 15px; font-weight: 600; letter-spacing: .12em; color: #ffffff; }
+  .panel .panel-close {
+    appearance: none; width: 30px; height: 30px; padding: 0; border-radius: 50%; cursor: pointer;
+    display: grid; place-items: center; color: #ffffff; font-size: 16px; line-height: 1;
+    border: 1px solid rgba(255,255,255,.22); background: var(--pill-bg); box-shadow: var(--pill-shadow);
+  }
+  .panel details.note summary { cursor: pointer; color: rgba(255,255,255,.92); }
+  .panel details.note p { margin: 8px 0 0; }
+  .panel label { display: flex; justify-content: space-between; color: rgba(255,255,255,.94); margin-bottom: 8px; }
+  .panel input[type="range"] { width: 100%; accent-color: #ffffff; height: 32px; }
   .panel .row { display: flex; gap: 8px; margin-top: 10px; }
   .panel .row .btn { flex: 1; justify-content: center; }
-  .panel .note { margin: 12px 2px 0; font-size: 12px; line-height: 1.7; color: rgba(243,234,216,.68); }
+  .panel .note { margin: 12px 2px 0; font-size: 12px; line-height: 1.7; color: rgba(255,255,255,.7); }
   .panel .btn.danger { color: #ffd9c9; }
   .panel .btn.danger.armed { background: linear-gradient(180deg, rgba(255,150,120,.4), rgba(220,80,60,.22));
     border-color: rgba(255,180,150,.75); color: #fff1e8; }
 
-  /* camera preview */
+  /* camera preview: bottom-left corner, and ALWAYS the topmost layer
+     (z-index 100, above the photo modal, toast, settings, player and the
+     loading screen) so the live feed and the detected-gesture readout stay
+     visible even while a photo is open. It has no controls, so
+     pointer-events:none keeps it from blocking clicks underneath. */
   .cam {
-    position: fixed; right: 16px; z-index: 6; width: 176px; display: none;
+    position: fixed; left: 16px; z-index: 100; width: 192px; display: none;
     bottom: calc(92px + max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)));
+    opacity: 0; pointer-events: none;
+    transform: translateY(16px) scale(.94); transform-origin: bottom left;
+    will-change: transform, opacity;
+    transition: transform .46s cubic-bezier(.22,1,.36,1), opacity .32s ease;
   }
   .cam.show { display: block; }
-  .cam video { width: 100%; aspect-ratio: 4/3; object-fit: cover; border-radius: 22px; transform: scaleX(-1);
-    border: 1px solid rgba(255,255,255,.3); background: #000;
+  .cam.show.in { opacity: 1; transform: none; }
+  body.panel-open .cam.show.in { transform: scale(.84); opacity: .96; }
+  .cam .cam-view { position: relative; }
+  .cam .hand-overlay { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+  .cam video { width: 100%; aspect-ratio: 4/3; object-fit: cover; border-radius: 22px; transform: scaleX(-1); display: block;
+    border: 1px solid rgba(255,255,255,.4); background: #000;
     box-shadow: inset 0 1px 0 rgba(255,255,255,.4), 0 16px 40px rgba(0,0,0,.55); }
-  .cam .status { margin-top: 8px; text-align: center; font-size: 12.5px; padding: 7px 10px; border-radius: 999px;
-    background: var(--glass-bg); border: 1px solid var(--glass-border); box-shadow: var(--pill-shadow);
-    backdrop-filter: blur(18px) saturate(180%); -webkit-backdrop-filter: blur(18px) saturate(180%);
-    color: #ffe9b8; }
+  /* fixed two-line height, text centred: single-line and double-line
+     readouts occupy exactly the same box, so the preview above and the
+     guide below never jump up and down as the text changes */
+  .cam .status { margin-top: 8px; height: 50px; padding: 6px 12px; border-radius: 18px;
+    display: flex; align-items: center; justify-content: center; text-align: center;
+    font-size: 12.5px; line-height: 1.35; overflow: hidden; overflow-wrap: anywhere;
+    background: var(--glass-bg-deep); border: 1px solid var(--glass-border); box-shadow: var(--pill-shadow);
+    backdrop-filter: blur(14px) saturate(170%) brightness(1.06);
+    -webkit-backdrop-filter: blur(14px) saturate(170%) brightness(1.06);
+    color: #ffffff; text-shadow: 0 1px 8px rgba(0,0,0,.55); }
   .cam .guide { margin-top: 7px; font-size: 11px; line-height: 1.7; text-align: center; color: rgba(243,234,216,.66);
     text-shadow: 0 1px 6px rgba(0,0,0,.6); }
 
   /* toast stays at the top, below the menu bar in stacking order, and never takes clicks */
   .toast {
-    position: fixed; top: 84px; left: 50%; transform: translateX(-50%) translateY(-8px) scale(.96); z-index: 5;
+    position: fixed; top: 84px; left: 50%; transform: translateX(-50%) translateY(-8px) scale(.96); z-index: 9;
     max-width: min(92vw, 520px); text-align: center; font-size: 13.5px; line-height: 1.6;
-    padding: 11px 20px; border-radius: 999px; opacity: 0; pointer-events: none; color: #fdf3d8;
-    transition: opacity .3s, transform .35s cubic-bezier(.2,1.3,.35,1);
+    padding: 11px 20px; border-radius: 999px; opacity: 0; pointer-events: none; color: #ffffff;
+    will-change: transform, opacity;
+    transition: opacity .34s ease, transform .44s cubic-bezier(.22,1,.36,1);
   }
   .toast.show { opacity: 1; transform: translateX(-50%) translateY(0) scale(1); }
 
   /* photo modal */
   .modal { position: fixed; inset: 0; z-index: 10; display: none; align-items: center; justify-content: center;
     background: rgba(3,6,12,.55); backdrop-filter: blur(14px) saturate(160%);
-    -webkit-backdrop-filter: blur(14px) saturate(160%); padding: 20px; }
+    -webkit-backdrop-filter: blur(14px) saturate(160%); padding: 20px;
+    opacity: 0; pointer-events: none;
+    transition: opacity .36s ease; }
   .modal.show { display: flex; }
+  .modal.show.in { opacity: 1; pointer-events: auto; }
   .polaroid { background: #fdfbf5; color: #3a3428; width: min(88vw, 360px); border-radius: 6px;
-    padding: 14px 14px 18px; box-shadow: 0 30px 80px rgba(0,0,0,.65); transform: rotate(-1.6deg);
-    animation: pop .35s cubic-bezier(.2,1.4,.4,1); }
-  @keyframes pop { from { transform: rotate(-4deg) scale(.8); opacity: 0; } }
+    padding: 14px 14px 18px; box-shadow: 0 30px 80px rgba(0,0,0,.65);
+    transform: rotate(-4deg) translateY(22px) scale(.92); opacity: 0;
+    will-change: transform, opacity;
+    transition: transform .48s cubic-bezier(.22,1.25,.36,1), opacity .34s ease; }
+  .modal.show.in .polaroid { transform: rotate(-1.6deg); opacity: 1; }
   .polaroid img { width: 100%; aspect-ratio: 1/1; object-fit: cover; display: block; border-radius: 2px; background: #223; }
   .polaroid .cap { font-family: "STKaiti", "KaiTi", Georgia, serif; font-size: 19px; text-align: center; margin: 14px 4px 2px; }
   .polaroid .sub { text-align: center; font-size: 12px; color: #8a7f68; letter-spacing: .2em; margin-top: 4px; }
   .modal .tools { position: absolute; bottom: calc(26px + max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)));
-    left: 50%; transform: translateX(-50%); display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; width: min(94vw, 560px); }
+    left: 50%; transform: translateX(-50%) translateY(14px); opacity: 0;
+    display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; width: min(94vw, 560px);
+    transition: opacity .34s ease .06s, transform .44s cubic-bezier(.22,1,.36,1) .06s; }
+  .modal.show.in .tools { transform: translateX(-50%); opacity: 1; }
   .modal .tools input { flex: 1 1 180px; min-height: 38px; border-radius: 999px; border: 1px solid var(--glass-border);
-    background: var(--glass-bg); box-shadow: var(--pill-shadow); color: #f6efdd; padding: 8px 16px; font-size: 13.5px; outline: none; }
-  .modal .tools input::placeholder { color: rgba(243,234,216,.55); }
-  .modal .nav { position: absolute; top: 50%; transform: translateY(-50%); width: 46px; height: 46px; border-radius: 50%;
-    border: 1px solid var(--glass-border); background: var(--glass-bg); box-shadow: var(--pill-shadow);
-    backdrop-filter: blur(18px) saturate(180%); -webkit-backdrop-filter: blur(18px) saturate(180%);
-    color: #ffe9b8; font-size: 20px; cursor: pointer;
-    transition: transform .18s cubic-bezier(.2,1.4,.4,1), background .25s; }
-  .modal .nav:active { transform: translateY(-50%) scale(.9); }
-  .modal .prev { left: 14px; } .modal .next { right: 14px; }
+    background: var(--glass-bg-deep); box-shadow: var(--pill-shadow); color: #ffffff; padding: 8px 16px; font-size: 13.5px; outline: none; }
+  .modal .tools input::placeholder { color: rgba(255,255,255,.55); }
+  .modal .nav { position: absolute; top: 50%; width: 46px; height: 46px; border-radius: 50%;
+    border: 1px solid var(--glass-border); background: var(--glass-bg-deep); box-shadow: var(--pill-shadow);
+    backdrop-filter: blur(14px) saturate(170%) brightness(1.06);
+    -webkit-backdrop-filter: blur(14px) saturate(170%) brightness(1.06);
+    color: #ffffff; font-size: 20px; cursor: pointer; opacity: 0;
+    transition: transform .44s cubic-bezier(.22,1,.36,1) .08s, opacity .3s ease .08s, background .25s; }
+  .modal .prev { left: 14px; transform: translateY(-50%) translateX(-12px); }
+  .modal .next { right: 14px; transform: translateY(-50%) translateX(12px); }
+  .modal.show.in .nav { opacity: 1; transform: translateY(-50%); }
+  .modal .nav:active { transform: translateY(-50%) scale(.9); transition-duration: .18s; }
+  .modal .modal-hint {
+    position: absolute; top: max(18px, env(safe-area-inset-top, 0px)); left: 50%;
+    transform: translateX(-50%) translateY(-10px); opacity: 0; pointer-events: none;
+    white-space: nowrap; max-width: 94vw; overflow: hidden; text-overflow: ellipsis;
+    font-size: 13px; color: #ffffff; padding: 9px 18px; border-radius: 999px;
+    background: var(--glass-bg-deep); border: 1px solid var(--glass-border); box-shadow: var(--pill-shadow);
+    backdrop-filter: blur(14px) saturate(170%) brightness(1.06);
+    -webkit-backdrop-filter: blur(14px) saturate(170%) brightness(1.06);
+    transition: opacity .34s ease .06s, transform .44s cubic-bezier(.22,1,.36,1) .06s;
+  }
+  body.gesture-on .modal.show.in .modal-hint { opacity: 1; transform: translateX(-50%); }
 
   .loading { position: fixed; inset: 0; z-index: 20; display: flex; flex-direction: column; gap: 14px;
     align-items: center; justify-content: center; background: #050a14; transition: opacity .6s; }
@@ -272,30 +459,50 @@
   @media (max-width: 640px) {
     .hint { display: none; }
     .title { left: 16px; }
-    .cam { width: 128px; right: 10px; bottom: calc(162px + max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px))); }
+    .cam { width: 144px; left: 10px; bottom: calc(158px + max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px))); }
     .bar { display: grid; grid-template-columns: repeat(3, 1fr); width: 96vw; gap: 6px; padding: 8px; border-radius: 26px; }
     .btn { padding: 7px 4px; font-size: 12.5px; justify-content: center; min-height: 36px; gap: 4px; }
     .swatches { display: none; }
     .toast { top: 104px; font-size: 12.5px; padding: 9px 16px; border-radius: 22px; }
-    .panel { bottom: calc(162px + max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px))); }
-    .now { right: 10px; width: 154px; padding: 13px 9px 11px; gap: 7px; font-size: 12px; border-radius: 24px;
+    .panel { left: 10px; top: 122px; width: min(84vw, 300px); max-height: calc(100dvh - 292px); padding: 14px 16px; }
+    .now { right: 10px; width: 168px; padding: 15px 12px 13px; gap: 8px; font-size: 12px; border-radius: 28px;
       max-height: calc(100dvh - 300px); }
-    .now .name { -webkit-line-clamp: 2; }
-    .now .controls { gap: 7px; }
-    .now .icon-btn { width: 34px; height: 34px; }
-    .now .icon-btn svg { width: 16px; height: 16px; }
-    .now .icon-btn.main { width: 48px; height: 48px; }
-    .now .icon-btn.main svg { width: 22px; height: 22px; }
-    body.custom-music .cam { left: 10px; }
+    .now .name { -webkit-line-clamp: 3; }
+    .now .note { width: 40px; height: 40px; border-radius: 12px; }
+    .now .controls { gap: 9px; }
+    .now .icon-btn { width: 37px; height: 37px; }
+    .now .icon-btn svg { width: 17px; height: 17px; }
+    .now .icon-btn.main { width: 53px; height: 53px; }
+    .now .icon-btn.main .ic-wrap { width: 27px; height: 27px; }
+    .now.collapsed { right: 8px; width: 58px; padding: 50px 7px 12px; border-radius: 29px; }
+    .now.collapsed .note { width: 33px; height: 33px; border-radius: 10px; }
+    .now.collapsed .icon-btn.main { width: 44px; height: 44px; }
+    .now.collapsed .icon-btn.main .ic-wrap { width: 21px; height: 21px; }
+    .now.collapsed .mini-progress { height: 46px; }
+  }
+  @media (max-width: 1120px) {
+    .bar { gap: 6px; }
+    .btn { padding: 7px 10px; font-size: 12.5px; }
+  }
+  @media (max-height: 560px) {
+    .hint { display: none; }
+    .title h1 { font-size: 24px; }
+    .panel { top: 104px; max-height: calc(100dvh - 196px); }
+    .cam { width: 140px; bottom: calc(84px + max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px))); }
+    .toast { top: 64px; }
   }
   @media (prefers-reduced-motion: reduce) {
-    .polaroid, .loading .star, .now.show { animation: none; }
-    .btn, .now .icon-btn, .toast, .panel, .modal .nav { transition: none; }
+    .loading .star, .now.is-playing .note, .now .icon-btn.main.pop { animation: none; }
+    .btn, .now, .now .icon-btn, .now .collapse-btn, .now .collapse-btn svg, .now .note,
+    .now .collapsible, .now .controls, .now .mini-progress, .cam, .fill-light,
+    .now .icon-btn.main .ic-wrap svg, .toast, .panel, .modal, .polaroid,
+    .modal .tools, .modal .nav, .modal .modal-hint { transition: none; }
   }
 </style>
 </head>
 <body>
 <canvas id="scene"></canvas>
+<div class="fill-light" id="fillLight" aria-hidden="true"></div>
 
 <header class="title">
   <h1>Merry Christmas</h1>
@@ -306,18 +513,25 @@
 <div class="hint">
   <b>拖动</b> 旋转 · <b>滚轮 / 双指</b> 缩放<br>
   <b>点击照片</b> 放大查看<br>
-  开启手势后：张手散开 · 握拳聚合
+  开启手势后：张手散开 · 握拳聚合<br>
+  捏合打开照片 · 再捏合一次关闭
 </div>
 
 <div class="toast" id="toast"></div>
 
 <div class="cam" id="camBox">
-  <video id="camVideo" playsinline muted></video>
+  <div class="cam-view">
+    <video id="camVideo" playsinline muted></video>
+    <canvas class="hand-overlay" id="handOverlay" width="320" height="240" aria-hidden="true"></canvas>
+  </div>
   <div class="status" id="gestureStatus">手势识别准备中…</div>
-  <div class="guide">张开手掌 散开 · 握拳 聚合<br>捏合 打开照片 · 指向 选中下一张<br>左右挥手 旋转</div>
+  <div class="guide">张手散开 · 握拳聚合<br>捏合打开照片 · 再捏合关闭<br>指向 选中下一张</div>
 </div>
 
-<div class="panel" id="panel">
+<div class="panel" id="panel" role="dialog" aria-label="设置">
+  <div class="panel-head"><h2>设置</h2>
+    <button class="panel-close" id="panelCloseBtn" type="button" title="关闭设置" aria-label="关闭设置">✕</button>
+  </div>
   <label><span>粒子数量</span><span id="countLabel">15000</span></label>
   <input type="range" id="countRange" min="2000" max="30000" step="1000" value="15000" />
   <div class="row">
@@ -327,7 +541,11 @@
   <div class="row">
     <button class="btn danger" id="resetAllBtn" type="button">清除保存 · 恢复默认</button>
   </div>
-  <p class="note">照片、祝福、主题、粒子数量、散开/旋转状态和上传的配乐都会自动保存到本机，下次打开自动恢复（配乐需点一次播放）。导出的 HTML 包含当前照片与设置，但不打包配乐文件，打开后重新选择一次即可，之后同样会自动保存。手势识别需联网加载模型并授权摄像头，在本地文件 / App 内嵌环境下可能不可用，其余功能离线可用。</p>
+  <details class="note"><summary>保存与手势说明</summary>
+    <p>照片、祝福、主题、粒子数量、散开/旋转状态和上传的配乐都会自动保存到本机，下次打开自动恢复（配乐需点一次播放）。导出的 HTML 包含当前照片与设置，但不打包配乐文件，打开后重新选择一次即可，之后同样会自动保存。默认配乐播放时也会显示播放器，可以暂停、收起，或拖动进度在循环里跳转。</p>
+    <p>手势识别需联网加载模型并授权摄像头，在本地文件 / App 内嵌环境下可能不可用，其余功能离线可用。苹果 TrueDepth 深感摄像头和华为 3D ToF 的深度数据只对原生 App 开放，网页拿不到；开启手势时会自动探测浏览器是否暴露了深度/红外摄像头，有就接入辅助，黑暗中还会自动开启屏幕补光并增强画面。</p>
+    <p>手势区分：捏合时拇指与食指相碰、其余三指伸直；握拳时四指全部收拢。捏合打开照片，再捏合一次关闭；指向选中下一张照片。</p>
+  </details>
 </div>
 
 <nav class="bar">
@@ -342,37 +560,47 @@
     aria-label="播放或关闭配乐 All I Want for Christmas Is You"><span class="dot"></span><span>配乐</span></button>
   <button class="btn" id="uploadMusicBtn" type="button"
     title="选择自己本地的 MP3 作为配乐，只在本机播放、不上传">上传配乐</button>
-  <button class="btn" id="panelBtn" type="button">设置</button>
+  <button class="btn" id="panelBtn" type="button" aria-expanded="false" aria-controls="panel">设置</button>
 </nav>
 <div class="now" id="nowPlaying" role="status" aria-label="当前配乐">
+  <button class="collapse-btn" id="playerCollapseBtn" type="button" title="收起播放器" aria-label="收起播放器"
+    aria-expanded="true" aria-controls="nowPlayingBody">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg>
+  </button>
   <span class="note" aria-hidden="true"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M9 18.5a3 3 0 1 1-2-2.83V5.2c0-.67.44-1.26 1.08-1.45l9-2.57A1.5 1.5 0 0 1 19 2.62v12.05a3 3 0 1 1-2-2.83V6.1l-8 2.28v10.12Z"/></svg></span>
-  <span class="name" id="customName"></span>
-  <div class="progress">
-    <input type="range" id="customProgress" min="0" max="1000" step="1" value="0" disabled
-      aria-label="播放进度，拖动或点击跳转" />
-    <div class="times"><span class="cur" id="customCurrent">0:00</span><span id="customDuration">0:00</span></div>
+  <div class="collapsible" id="nowPlayingBody">
+    <span class="name" id="customName"></span>
+    <div class="progress">
+      <input type="range" id="customProgress" min="0" max="1000" step="1" value="0" disabled
+        aria-label="播放进度，拖动或点击跳转" />
+      <div class="times"><span class="cur" id="customCurrent">0:00</span><span id="customDuration">0:00</span></div>
+    </div>
   </div>
   <div class="controls">
     <button class="icon-btn" id="customChangeBtn" type="button" title="更换配乐" aria-label="更换配乐">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h12.5"/><path d="M13.5 3.8 16.7 7l-3.2 3.2"/><path d="M20 17H7.5"/><path d="M10.5 13.8 7.3 17l3.2 3.2"/></svg>
     </button>
-    <button class="icon-btn main" id="customToggleBtn" type="button" title="暂停" aria-label="暂停">
-      <svg class="ic-pause" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="4.5" width="4.2" height="15" rx="1.6"/><rect x="13.8" y="4.5" width="4.2" height="15" rx="1.6"/></svg>
-      <svg class="ic-play" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" hidden><path d="M8.2 5.6c0-1.1 1.2-1.8 2.2-1.3l8.3 5.2c.9.6.9 1.9 0 2.5l-8.3 5.2c-1 .6-2.2-.1-2.2-1.3V5.6Z" transform="translate(0 1)"/></svg>
+    <button class="icon-btn main is-paused" id="customToggleBtn" type="button" title="继续播放" aria-label="继续播放">
+      <span class="ic-wrap" aria-hidden="true">
+        <svg class="ic-play" viewBox="0 0 24 24" fill="currentColor"><path d="M8.2 5.6c0-1.1 1.2-1.8 2.2-1.3l8.3 5.2c.9.6.9 1.9 0 2.5l-8.3 5.2c-1 .6-2.2-.1-2.2-1.3V5.6Z" transform="translate(0 1)"/></svg>
+        <svg class="ic-pause" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4.5" width="4.2" height="15" rx="1.6"/><rect x="13.8" y="4.5" width="4.2" height="15" rx="1.6"/></svg>
+      </span>
     </button>
     <button class="icon-btn" id="customClearBtn" type="button" title="恢复默认配乐" aria-label="恢复默认配乐">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.6 9.2A8 8 0 1 1 4 15.5"/><path d="M4.2 4.4v5h5"/></svg>
     </button>
   </div>
+  <div class="mini-progress" aria-hidden="true"><i></i></div>
 </div>
 <input type="file" id="fileInput" accept="image/*" multiple hidden />
 <input type="file" id="audioInput" accept="audio/*,.mp3,.m4a,.aac,.wav,.ogg,.flac" hidden />
 <audio id="customAudio" loop preload="auto"></audio>
 
 <div class="modal" id="modal" role="dialog" aria-label="照片详情">
+  <div class="modal-hint">再捏合一次关闭照片</div>
   <button class="nav prev" id="prevBtn" type="button" aria-label="上一张">‹</button>
   <figure class="polaroid" style="margin:0">
-    <img id="modalImg" alt="圣诞照片" />
+    <img id="modalImg" alt="圣诞照片" decoding="async" />
     <figcaption class="cap" id="modalCap"></figcaption>
     <div class="sub">MERRY CHRISTMAS</div>
   </figure>
@@ -400,6 +628,30 @@
   "use strict";
   var $ = function (id) { return document.getElementById(id); };
   var toastTimer = null;
+  /* Open/close a window with its CSS transition: .show puts it in layout at
+     the start state, .in (next frame) transitions it in; closing removes
+     .in and drops .show only after the exit animation has played. */
+  var windowTimers = {}, windowTokens = {};
+  function showWindow(el, open, exitMs) {
+    var key = el.id;
+    var token = (windowTokens[key] = (windowTokens[key] || 0) + 1);
+    clearTimeout(windowTimers[key]);
+    if (open) {
+      el.classList.add("show");
+      requestAnimationFrame(function () {
+        requestAnimationFrame(function () {
+          if (windowTokens[key] === token) el.classList.add("in");
+        });
+      });
+    } else {
+      el.classList.remove("in");
+      var reduced = window.matchMedia &&
+        window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      windowTimers[key] = setTimeout(function () {
+        if (windowTokens[key] === token) el.classList.remove("show");
+      }, reduced ? 0 : (exitMs || 380));
+    }
+  }
   function toast(msg, ms) {
     var t = $("toast"); t.textContent = msg; t.classList.add("show");
     clearTimeout(toastTimer);
@@ -416,6 +668,7 @@
      IndexedDB with a localStorage fallback, so the page also works from
      file:// inside an Android WebView. Nothing is uploaded anywhere. */
   var saveReady = false, restoring = false, storageOk = true, restoreMessage = "";
+  var playerCollapsed = false; /* music player folded into the side strip */
   var saveTimer = null, saveDirty = false, saveInFlight = false, saveQueued = false;
   function setSaveStatus(text, kind) {
     var el = $("saveStatus"); if (!el) return;
@@ -537,7 +790,8 @@
       });
     })).then(function (list) {
       return { version: 1, themeIdx: themeIdx, particleCount: particleCount,
-        scatter: scatterTarget > 0.5, autoSpin: !!autoSpin, photos: list, savedAt: Date.now() };
+        scatter: scatterTarget > 0.5, autoSpin: !!autoSpin, playerCollapsed: !!playerCollapsed,
+        photos: list, savedAt: Date.now() };
     });
   }
   function saveNow() {
@@ -597,7 +851,7 @@
   }
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   var scene = new THREE.Scene();
-  scene.fog = new THREE.FogExp2(0x081120, 0.016);
+  scene.fog = new THREE.FogExp2(0x081120, 0.013);
   var camera = new THREE.PerspectiveCamera(55, 1, 0.1, 100);
   var camDist = window.innerWidth < window.innerHeight ? 14.6 : 12.6, camTargetDist = camDist, userZoomed = false;
   camera.position.set(0, 0.6, camDist);
@@ -711,6 +965,736 @@
   );
   groundGlow.rotation.x = -Math.PI / 2; groundGlow.position.y = -4.68;
   world.add(groundGlow);
+
+  /* ---------------- snowy village backdrop ----------------
+     An outdoor Christmas village built in the same 3D scene, ringed around
+     the tree so the tree stays dead centre on its plaza: snow-roofed houses
+     with lit windows, a church tower, pines, lamp posts with string-light
+     swags, a snowman and gifts, hills and a moon behind. Everything static
+     is merged into two vertex-coloured meshes (fake per-face shading, no
+     lights needed); bulbs twinkle and chimney smoke rises in shaders.
+     Village colours are kept muted and dim so the bright particle tree
+     remains the obvious focal point. */
+  var GROUND_Y = -4.62;
+  var village = new THREE.Group(); scene.add(village);
+  var UNIT_BOX = new THREE.BoxGeometry(1, 1, 1);
+  var UNIT_SPH = new THREE.SphereGeometry(0.5, 18, 14);
+  var UNIT_CYL = new THREE.CylinderGeometry(0.5, 0.5, 1, 14);
+  var UNIT_CONE = new THREE.ConeGeometry(0.5, 1, 16);
+  var UNIT_TOR = new THREE.TorusGeometry(0.5, 0.17, 10, 26);
+  var UNIT_PLANE = new THREE.PlaneGeometry(1, 1);
+  /* unit gable prism: x/z in [-.5,.5], base y=0, ridge y=1 along z */
+  var PRISM = (function () {
+    var A = [-.5, 0, -.5], B = [.5, 0, -.5], C = [.5, 0, .5], D = [-.5, 0, .5],
+        E = [0, 1, -.5], F = [0, 1, .5];
+    var tris = [A, D, F, A, F, E,   /* left slope */
+                B, E, F, B, F, C,   /* right slope */
+                A, E, B,            /* back gable */
+                D, C, F,            /* front gable */
+                A, B, C, A, C, D];  /* underside */
+    var pos = [];
+    tris.forEach(function (v) { pos.push(v[0], v[1], v[2]); });
+    var g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(pos), 3));
+    return g;
+  })();
+
+  function part(list, geo, x, y, z, sx, sy, sz, color, ry, rz, rx) {
+    list.push({ geo: geo, x: x, y: y, z: z, sx: sx, sy: sy, sz: sz,
+                color: color, ry: ry || 0, rz: rz || 0, rx: rx || 0 });
+  }
+  /* merge transformed unit geometries into one vertex-coloured mesh;
+     shading is faked from each face's world normal (tops and camera-facing
+     faces brighter) since the scene has no lights */
+  function mergeParts(list, shaded) {
+    var pos = [], col = [];
+    list.forEach(function (p) {
+      var g = p.geo.index ? p.geo.toNonIndexed() : p.geo.clone();
+      var m = new THREE.Matrix4().compose(
+        new THREE.Vector3(p.x, p.y, p.z),
+        new THREE.Quaternion().setFromEuler(new THREE.Euler(p.rx, p.ry, p.rz)),
+        new THREE.Vector3(p.sx, p.sy, p.sz));
+      g.applyMatrix4(m);
+      var pa = g.attributes.position.array;
+      var rgb = hexRgb(p.color);
+      for (var i = 0; i < pa.length; i += 9) {
+        var ux = pa[i + 3] - pa[i], uy = pa[i + 4] - pa[i + 1], uz = pa[i + 5] - pa[i + 2];
+        var vx = pa[i + 6] - pa[i], vy = pa[i + 7] - pa[i + 1], vz = pa[i + 8] - pa[i + 2];
+        var nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+        var nl = Math.sqrt(nx * nx + ny * ny + nz * nz) || 1;
+        nx /= nl; ny /= nl; nz /= nl;
+        var shade = shaded === false ? 1 :
+          Math.max(0.52, Math.min(1.07,
+            0.74 + 0.22 * Math.max(ny, 0) + 0.12 * Math.max(nz, 0) -
+            0.10 * Math.max(-nz, 0) + 0.05 * nx));
+        for (var k = 0; k < 3; k++) {
+          pos.push(pa[i + k * 3], pa[i + k * 3 + 1], pa[i + k * 3 + 2]);
+          col.push(rgb[0] * shade, rgb[1] * shade, rgb[2] * shade);
+        }
+      }
+      g.dispose();
+    });
+    var geo = new THREE.BufferGeometry();
+    geo.setAttribute("position", new THREE.BufferAttribute(new Float32Array(pos), 3));
+    geo.setAttribute("color", new THREE.BufferAttribute(new Float32Array(col), 3));
+    var mesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({
+      vertexColors: true, side: THREE.DoubleSide }));
+    mesh.frustumCulled = false;
+    return mesh;
+  }
+  /* local-frame adder: ly measured up from the snow ground */
+  function localAdder(list, x, z, ry) {
+    var c = Math.cos(ry), s = Math.sin(ry);
+    function toWorld(lx, ly, lz) {
+      return [x + lx * c + lz * s, GROUND_Y + ly, z - lx * s + lz * c];
+    }
+    return {
+      toWorld: toWorld,
+      add: function (geo, lx, ly, lz, sx, sy, sz, color, lry, rz, rx) {
+        var w = toWorld(lx, ly, lz);
+        part(list, geo, w[0], w[1], w[2], sx, sy, sz, color, ry + (lry || 0), rz, rx);
+      }
+    };
+  }
+
+  var staticParts = [], glowParts = [], smokeOrigins = [];
+  var bulbPos = [], bulbCol = [], bulbPhase = [], bulbIdx = 0;
+  var BULB_COLORS = ["#ffd97a", "#ff6b6b", "#7ed491", "#6fc3ff", "#ff9ecb"];
+  function addBulb(x, y, z) {
+    bulbPos.push(x, y, z);
+    var rgb = hexRgb(BULB_COLORS[bulbIdx++ % BULB_COLORS.length]);
+    bulbCol.push(rgb[0], rgb[1], rgb[2]);
+    bulbPhase.push(Math.random() * 6.283);
+  }
+  function addSwag(x1, y1, z1, x2, y2, z2, sag, n) {
+    for (var i = 0; i <= n; i++) {
+      var t = i / n;
+      addBulb(x1 + (x2 - x1) * t,
+              y1 + (y2 - y1) * t - Math.sin(t * Math.PI) * sag,
+              z1 + (z2 - z1) * t);
+    }
+  }
+  var WIN_COLORS = ["#ffd98a", "#ffca70", "#ffe6b0", "#ffb35c"];
+  function winColor() {
+    return Math.random() < 0.16 ? "#2c3e50"
+      : WIN_COLORS[Math.floor(Math.random() * WIN_COLORS.length)];
+  }
+
+  function buildHouse(x, z, ry, w, h, d, body, roof) {
+    var A = localAdder(staticParts, x, z, ry);
+    var G = localAdder(glowParts, x, z, ry);
+    var roofH = w * 0.52;
+    A.add(UNIT_BOX, 0, h / 2, 0, w, h, d, body);
+    A.add(PRISM, 0, h - 0.02, 0, w * 1.18, roofH, d * 1.16, roof);
+    /* snow blanket over the upper roof, coloured eaves band left showing */
+    A.add(PRISM, 0, h + roofH * 0.20, 0, w * 1.23, roofH * 0.86, d * 1.21, "#d3e0ef");
+    /* door with wreath + porch light */
+    A.add(UNIT_BOX, 0, 0.62, d / 2 + 0.03, 0.58, 1.24, 0.07, "#4a3226");
+    A.add(UNIT_TOR, 0, 0.95, d / 2 + 0.10, 0.34, 0.34, 0.34, "#2c6a44");
+    G.add(UNIT_SPH, 0, 0.95, d / 2 + 0.16, 0.09, 0.09, 0.09, "#ff5a5a");
+    G.add(UNIT_SPH, 0.48, 1.32, d / 2 + 0.10, 0.13, 0.13, 0.13, "#ffd9a0");
+    /* front windows: pale trim, warm glass, dark mullion cross */
+    var rows = h >= 3.15 ? [1.15, 2.3] : [1.55];
+    rows.forEach(function (wy) {
+      [-w * 0.28, w * 0.28].forEach(function (wx) {
+        A.add(UNIT_BOX, wx, wy, d / 2 + 0.02, 0.46, 0.58, 0.05, "#ddd5c2");
+        G.add(UNIT_PLANE, wx, wy, d / 2 + 0.055, 0.36, 0.48, 1, winColor());
+        A.add(UNIT_BOX, wx, wy, d / 2 + 0.07, 0.035, 0.48, 0.02, "#3a3a3a");
+        A.add(UNIT_BOX, wx, wy, d / 2 + 0.07, 0.36, 0.035, 0.02, "#3a3a3a");
+        A.add(UNIT_BOX, wx, wy + 0.33, d / 2 + 0.05, 0.54, 0.09, 0.14, "#d3e0ef");
+      });
+    });
+    /* side windows */
+    [-1, 1].forEach(function (side) {
+      G.add(UNIT_PLANE, side * (w / 2 + 0.03), 1.6, 0, 0.4, 0.5, 1,
+            winColor(), side * Math.PI / 2);
+    });
+    /* chimney + smoke on most houses */
+    if (Math.random() < 0.75) {
+      var cx = w * 0.27, cy = h + roofH * 0.66;
+      A.add(UNIT_BOX, cx, cy, -d * 0.12, 0.42, 1.15, 0.42, "#6e4a42");
+      A.add(UNIT_BOX, cx, cy + 0.62, -d * 0.12, 0.52, 0.12, 0.52, "#d3e0ef");
+      smokeOrigins.push(A.toWorld(cx, cy + 0.72, -d * 0.12));
+    }
+    /* string lights tracing the front gable */
+    var eaveY = h + 0.06, peakY = h + roofH * 1.04, fz = d * 0.62;
+    var i, p;
+    for (i = 0; i <= 8; i++) {
+      p = A.toWorld(-w * 0.60 + (w * 0.60) * (i / 8),
+                    eaveY + (peakY - eaveY) * (i / 8), fz);
+      addBulb(p[0], p[1], p[2]);
+      p = A.toWorld(w * 0.60 - (w * 0.60) * (i / 8),
+                    eaveY + (peakY - eaveY) * (i / 8), fz);
+      addBulb(p[0], p[1], p[2]);
+    }
+  }
+
+  /* houses ring the plaza, fronts turned toward the tree, front-centre
+     left open so nothing ever stands between viewer and tree */
+  [
+    [-13.5, -14.5, 0.35, 3.6, 3.0, 3.2, "#7a3b3b", "#4a2e35"],
+    [-8.8, -16.2, 0.18, 4.2, 3.5, 3.6, "#3f5a6b", "#2e3d4d"],
+    [-4.2, -17.6, 0.05, 3.4, 2.8, 3.0, "#6b4a5e", "#3d2c3a"],
+    [0.6, -18.6, 0, 3.8, 3.2, 3.4, "#71563a", "#46352a"],
+    [5.2, -17.4, -0.08, 3.5, 2.9, 3.1, "#44586e", "#2c3a4a"],
+    [9.6, -15.9, -0.22, 4.3, 3.6, 3.7, "#7d4440", "#4d2f2c"],
+    [14.0, -14.0, -0.4, 3.6, 3.0, 3.2, "#4a5d4f", "#31403a"],
+    [-11.6, -8.6, 0.75, 3.8, 3.2, 3.4, "#5d4a6e", "#3a3049"],
+    [11.9, -8.9, -0.78, 3.9, 3.3, 3.4, "#6e5138", "#453325"],
+    [-14.4, -2.8, 1.15, 3.5, 2.9, 3.1, "#3e5c5c", "#2a4040"],
+    [14.8, -2.5, -1.18, 3.6, 3.0, 3.2, "#75424a", "#4a2b31"],
+    [-12.8, 2.6, 1.45, 3.4, 2.8, 3.0, "#54626e", "#36424c"],
+    [13.2, 3.0, -1.5, 3.4, 2.8, 3.0, "#6b5a3e", "#443a28"]
+  ].forEach(function (hs) {
+    buildHouse(hs[0], hs[1], hs[2], hs[3], hs[4], hs[5], hs[6], hs[7]);
+  });
+
+  /* church with clock tower, back-left, kept below the tree top */
+  (function church() {
+    var A = localAdder(staticParts, -6.9, -12.4, 0.32);
+    var G = localAdder(glowParts, -6.9, -12.4, 0.32);
+    A.add(UNIT_BOX, 0.4, 1.3, 0, 3.1, 2.6, 4.6, "#8a7a68");
+    A.add(PRISM, 0.4, 2.58, 0, 3.7, 1.7, 5.1, "#3d4a5c");
+    A.add(PRISM, 0.4, 2.92, 0, 3.8, 1.45, 5.2, "#d3e0ef");
+    A.add(UNIT_BOX, -1.7, 2.5, 1.7, 1.55, 5.0, 1.55, "#97836c");
+    A.add(UNIT_CONE, -1.7, 6.05, 1.7, 2.3, 2.15, 2.3, "#33465c");
+    A.add(UNIT_CONE, -1.7, 6.72, 1.7, 1.15, 0.85, 1.15, "#d3e0ef");
+    A.add(UNIT_BOX, -1.7, 7.42, 1.7, 0.07, 0.55, 0.07, "#ffcf5e");
+    A.add(UNIT_BOX, -1.7, 7.48, 1.7, 0.34, 0.07, 0.07, "#ffcf5e");
+    /* glowing clock face + hands */
+    G.add(UNIT_CYL, -1.7, 4.15, 2.5, 0.98, 0.08, 0.98, "#ffe9b0", 0, 0, Math.PI / 2);
+    A.add(UNIT_BOX, -1.7, 4.28, 2.56, 0.05, 0.3, 0.03, "#333333");
+    A.add(UNIT_BOX, -1.58, 4.15, 2.56, 0.26, 0.05, 0.03, "#333333");
+    /* tall warm windows + door wreath */
+    [-0.5, 0.9].forEach(function (wx) {
+      G.add(UNIT_PLANE, wx, 1.45, 2.32, 0.5, 1.5, 1, "#ffca70");
+    });
+    A.add(UNIT_BOX, 0.2, 0.65, 2.32, 0.7, 1.3, 0.07, "#4a3226");
+    A.add(UNIT_TOR, 0.2, 1.0, 2.4, 0.4, 0.4, 0.4, "#2c6a44");
+    var i, p;
+    for (i = 0; i <= 7; i++) {
+      p = A.toWorld(-1.45 + 1.85 * (i / 7), 2.66 + 1.62 * (i / 7), 2.62);
+      addBulb(p[0], p[1], p[2]);
+      p = A.toWorld(2.25 - 1.85 * (i / 7), 2.66 + 1.62 * (i / 7), 2.62);
+      addBulb(p[0], p[1], p[2]);
+    }
+  })();
+
+  /* pines: dark layered cones with snow dusting; a few near the plaza
+     carry their own string lights */
+  function buildPine(x, z, s, decorated) {
+    var A = localAdder(staticParts, x, z, Math.random() * 6.28);
+    A.add(UNIT_CYL, 0, 0.28 * s, 0, 0.22 * s, 0.56 * s, 0.22 * s, "#4a3626");
+    var layers = [[1.05, 1.55, 1.15, "#1d4630"], [0.8, 1.35, 1.95, "#24563a"],
+                  [0.52, 1.15, 2.68, "#2c6a44"]];
+    layers.forEach(function (L, i) {
+      A.add(UNIT_CONE, 0, L[2] * s, 0, L[0] * 2 * s, L[1] * s, L[0] * 2 * s, L[3]);
+      if (i > 0) A.add(UNIT_CONE, 0, (L[2] + L[1] * 0.30) * s, 0,
+                       L[0] * 1.15 * s, L[1] * 0.42 * s, L[0] * 1.15 * s, "#c9d9ec");
+    });
+    if (decorated) {
+      for (var i = 0; i < 26; i++) {
+        var t = i / 26, ang = t * 12.56, r = (1.0 - t * 0.62) * s;
+        var p = A.toWorld(Math.cos(ang) * r, (0.75 + t * 2.35) * s, Math.sin(ang) * r);
+        addBulb(p[0], p[1], p[2]);
+      }
+    }
+  }
+  buildPine(-6.2, -4.6, 1.15, true);
+  buildPine(6.6, -5.2, 1.25, true);
+  buildPine(-7.7, 0.9, 1.0, true);
+  buildPine(8.1, 1.2, 1.05, true);
+  buildPine(-8.7, 5.0, 1.7, false);
+  buildPine(9.1, 5.6, 1.8, false);
+  (function scatterPines() {
+    var houseSpots = [[-13.5, -14.5], [-8.8, -16.2], [-4.2, -17.6], [0.6, -18.6],
+      [5.2, -17.4], [9.6, -15.9], [14, -14], [-11.6, -8.6], [11.9, -8.9],
+      [-13.2, -2.6], [13.6, -2.3], [-11, 3.4], [11.4, 3.8], [-6.9, -12.4]];
+    var placed = 0, guard = 0;
+    while (placed < 24 && guard++ < 300) {
+      var ang = Math.random() * Math.PI * 2;
+      var r = 8.6 + Math.random() * 12.5;
+      var x = Math.sin(ang) * r, z = Math.cos(ang) * r - 3;
+      if (z > 1.5 && Math.abs(x) < 7.6) continue;      /* keep view corridor open */
+      var clash = houseSpots.some(function (hs) {
+        var dx = x - hs[0], dz = z - hs[1];
+        return dx * dx + dz * dz < 11;
+      });
+      if (clash) continue;
+      buildPine(x, z, 0.8 + Math.random() * 0.85, Math.random() < 0.22);
+      placed++;
+    }
+    /* snow mounds */
+    for (var i = 0; i < 16; i++) {
+      var a2 = Math.random() * Math.PI * 2, r2 = 7.4 + Math.random() * 13;
+      var mx = Math.sin(a2) * r2, mz = Math.cos(a2) * r2 - 3;
+      if (mz > 2 && Math.abs(mx) < 5.5) continue;
+      part(staticParts, UNIT_SPH, mx, GROUND_Y - 0.12, mz,
+           2 + Math.random() * 2.4, 0.55 + Math.random() * 0.5,
+           1.6 + Math.random() * 1.6, "#a9bed8", Math.random() * 3);
+    }
+  })();
+
+  /* distant hills + moon */
+  [[-21, -35, 27, 9.5, "#7e97b8"], [1, -39, 36, 11.5, "#8ba3c2"],
+   [23, -34, 25, 8.5, "#7e97b8"], [-3, -31, 21, 6.5, "#93aacc"]].forEach(function (hl) {
+    part(staticParts, UNIT_SPH, hl[0], GROUND_Y - 1.2, hl[1], hl[2], hl[3], 11, hl[4]);
+  });
+  part(glowParts, UNIT_SPH, 12.5, 11.2, -29, 3.1, 3.1, 0.5, "#fff6da");
+  var moonHalo = new THREE.Sprite(new THREE.SpriteMaterial({
+    map: glowTexture("rgba(253,243,208,0.85)", "rgba(190,205,240,0.30)"),
+    transparent: true, opacity: 0.65, depthWrite: false,
+    blending: THREE.AdditiveBlending }));
+  moonHalo.position.set(12.5, 11.2, -29.6); moonHalo.scale.set(9, 9, 1);
+  village.add(moonHalo);
+
+  /* snow ground with a warm pool of light at the plaza, fading to dusk */
+  (function ground() {
+    var c = document.createElement("canvas"); c.width = c.height = 512;
+    var g = c.getContext("2d");
+    var grad = g.createRadialGradient(256, 256, 0, 256, 256, 256);
+    grad.addColorStop(0, "#cddcf0");
+    grad.addColorStop(0.16, "#a9bed8");
+    grad.addColorStop(0.42, "#748cae");
+    grad.addColorStop(0.75, "#46597a");
+    grad.addColorStop(1, "#2c3e5c");
+    g.fillStyle = grad; g.fillRect(0, 0, 512, 512);
+    for (var i = 0; i < 900; i++) {
+      g.fillStyle = "rgba(255,255,255," + (Math.random() * 0.35) + ")";
+      g.fillRect(Math.random() * 512, Math.random() * 512, 1.6, 1.6);
+    }
+    var mesh = new THREE.Mesh(new THREE.CircleGeometry(48, 56),
+      new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c) }));
+    mesh.rotation.x = -Math.PI / 2;
+    mesh.position.y = GROUND_Y;
+    village.add(mesh);
+    /* plaza disc + path toward the viewer */
+    part(staticParts, UNIT_CYL, 0, GROUND_Y + 0.015, 0, 13.4, 0.03, 13.4, "#a9bed8");
+    part(staticParts, UNIT_PLANE, 0, GROUND_Y + 0.02, 10.9, 1.8, 8.8, 1,
+         "#93aacd", 0, 0, -Math.PI / 2);
+    /* greenery wreath ring around the tree base, studded with bulbs */
+    part(staticParts, new THREE.TorusGeometry(3.15, 0.17, 10, 64),
+         0, GROUND_Y + 0.14, 0, 1, 1, 1, "#1f4d33", 0, 0, Math.PI / 2);
+    for (var k = 0; k < 40; k++) {
+      var a = k / 40 * Math.PI * 2;
+      addBulb(Math.cos(a) * 3.15, GROUND_Y + 0.30, Math.sin(a) * 3.15);
+    }
+  })();
+
+  /* lamp posts around the plaza with string-light swags between them */
+  var lampHalos = [], lampTops = [];
+  (function lamps() {
+    [52, -52, 118, -118, 180].forEach(function (deg) {
+      var a = deg * Math.PI / 180;
+      var x = Math.sin(a) * 6.3, z = Math.cos(a) * 6.3;
+      var A = localAdder(staticParts, x, z, 0);
+      var G = localAdder(glowParts, x, z, 0);
+      A.add(UNIT_CYL, 0, 0.16, 0, 0.34, 0.32, 0.34, "#26313d");
+      A.add(UNIT_CYL, 0, 1.42, 0, 0.09, 2.55, 0.09, "#26313d");
+      A.add(UNIT_CONE, 0, 3.02, 0, 0.62, 0.4, 0.62, "#33465c");
+      A.add(UNIT_CONE, 0, 3.14, 0, 0.44, 0.24, 0.44, "#d3e0ef");
+      G.add(UNIT_SPH, 0, 2.78, 0, 0.36, 0.42, 0.36, "#ffd9a0");
+      var halo = new THREE.Sprite(new THREE.SpriteMaterial({
+        map: glowTexture("rgba(255,217,160,0.9)", "rgba(255,170,80,0.32)"),
+        transparent: true, opacity: 0.52, depthWrite: false,
+        blending: THREE.AdditiveBlending }));
+      halo.position.set(x, GROUND_Y + 2.78, z);
+      halo.scale.set(2.0, 2.0, 1);
+      village.add(halo);
+      lampHalos.push(halo);
+      var pool = new THREE.Mesh(new THREE.CircleGeometry(1.8, 28),
+        new THREE.MeshBasicMaterial({
+          map: glowTexture("rgba(255,205,130,0.42)", "rgba(255,170,80,0.10)"),
+          transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
+      pool.rotation.x = -Math.PI / 2;
+      pool.position.set(x, GROUND_Y + 0.04, z);
+      village.add(pool);
+      lampTops.push([x, GROUND_Y + 2.66, z]);
+    });
+    /* swags run along the sides and back, never across the tree */
+    addSwag(lampTops[0][0], lampTops[0][1], lampTops[0][2],
+            lampTops[2][0], lampTops[2][1], lampTops[2][2], 0.55, 15);
+    addSwag(lampTops[1][0], lampTops[1][1], lampTops[1][2],
+            lampTops[3][0], lampTops[3][1], lampTops[3][2], 0.55, 15);
+    addSwag(lampTops[2][0], lampTops[2][1], lampTops[2][2],
+            lampTops[4][0], lampTops[4][1], lampTops[4][2], 0.55, 15);
+    addSwag(lampTops[3][0], lampTops[3][1], lampTops[3][2],
+            lampTops[4][0], lampTops[4][1], lampTops[4][2], 0.55, 15);
+  })();
+
+  /* snowman keeping watch at the plaza edge */
+  (function snowman() {
+    var A = localAdder(staticParts, -4.7, 2.7, 0.55);
+    A.add(UNIT_SPH, 0, 0.52, 0, 1.25, 1.1, 1.25, "#eef3fa");
+    A.add(UNIT_SPH, 0, 1.32, 0, 0.88, 0.82, 0.88, "#f4f8fd");
+    A.add(UNIT_SPH, 0, 1.98, 0, 0.62, 0.6, 0.62, "#ffffff");
+    A.add(UNIT_CONE, 0, 1.95, 0.42, 0.13, 0.42, 0.13, "#f08c2e", 0, 0, Math.PI / 2);
+    A.add(UNIT_SPH, -0.11, 2.10, 0.28, 0.07, 0.07, 0.07, "#222222");
+    A.add(UNIT_SPH, 0.11, 2.10, 0.28, 0.07, 0.07, 0.07, "#222222");
+    [1.42, 1.22, 0.72, 0.48].forEach(function (by, i) {
+      A.add(UNIT_SPH, 0, by, i < 2 ? 0.42 : 0.58, 0.08, 0.08, 0.08, "#222222");
+    });
+    A.add(UNIT_TOR, 0, 1.68, 0, 0.66, 0.66, 0.66, "#c0392b", 0, 0, Math.PI / 2);
+    A.add(UNIT_BOX, 0.24, 1.38, 0.34, 0.2, 0.55, 0.06, "#c0392b", 0, 0.12);
+    A.add(UNIT_CYL, -0.62, 1.52, 0, 0.07, 0.95, 0.07, "#6b4226", 0, 1.05);
+    A.add(UNIT_CYL, 0.62, 1.58, 0, 0.07, 0.95, 0.07, "#6b4226", 0, -1.2);
+    A.add(UNIT_CYL, 0, 2.30, 0, 0.78, 0.06, 0.78, "#2b2b33");
+    A.add(UNIT_CYL, 0, 2.52, 0, 0.52, 0.42, 0.52, "#2b2b33");
+    A.add(UNIT_CYL, 0, 2.36, 0, 0.54, 0.1, 0.54, "#c0392b");
+  })();
+
+  /* gift boxes piled around the tree base */
+  [[2.7, 1.9, 0.62, "#b03a3a", "#ffd97a"], [-2.9, 1.5, 0.5, "#2e7d74", "#ffffff"],
+   [3.35, -0.7, 0.46, "#c9a227", "#b03a3a"], [-3.45, -1.0, 0.56, "#6a4a8c", "#ffd97a"],
+   [1.95, 3.15, 0.42, "#3a6ea8", "#ffd97a"], [-1.8, 3.3, 0.38, "#c25e7e", "#ffffff"]
+  ].forEach(function (gf) {
+    var A = localAdder(staticParts, gf[0], gf[1], Math.random() * 1.2);
+    var s = gf[2];
+    A.add(UNIT_BOX, 0, s / 2, 0, s, s, s, gf[3]);
+    A.add(UNIT_BOX, 0, s + 0.045, 0, s * 1.08, 0.09, s * 1.08, gf[3]);
+    A.add(UNIT_BOX, 0, s / 2, 0, s * 1.02, s * 1.02, s * 0.2, gf[4]);
+    A.add(UNIT_BOX, 0, s / 2, 0, s * 0.2, s * 1.02, s * 1.02, gf[4]);
+    A.add(UNIT_TOR, 0, s + 0.16, 0, s * 0.42, s * 0.3, s * 0.42, gf[4], 0, 0.5);
+  });
+
+  village.add(mergeParts(staticParts, true));
+  village.add(mergeParts(glowParts, false));
+
+  /* twinkling string-light bulbs */
+  var bulbMat;
+  (function bulbs() {
+    var geo = new THREE.BufferGeometry();
+    geo.setAttribute("position",
+      new THREE.BufferAttribute(new Float32Array(bulbPos), 3));
+    geo.setAttribute("aColor",
+      new THREE.BufferAttribute(new Float32Array(bulbCol), 3));
+    geo.setAttribute("aPhase",
+      new THREE.BufferAttribute(new Float32Array(bulbPhase), 1));
+    bulbMat = new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+      uniforms: { uTime: { value: 0 }, uPR: { value: renderer.getPixelRatio() } },
+      vertexShader:
+        "attribute vec3 aColor; attribute float aPhase;" +
+        "uniform float uTime; uniform float uPR; varying vec3 vC; varying float vA;" +
+        "void main(){ float tw = 0.8 + 0.35 * sin(uTime * 2.6 + aPhase * 7.0);" +
+        " vC = aColor * 1.25; vA = tw;" +
+        " vec4 mv = modelViewMatrix * vec4(position, 1.0);" +
+        " gl_PointSize = 5.4 * tw * uPR * (11.0 / -mv.z);" +
+        " gl_Position = projectionMatrix * mv; }",
+      fragmentShader:
+        "varying vec3 vC; varying float vA;" +
+        "void main(){ vec2 uv = gl_PointCoord - 0.5; float d = length(uv);" +
+        " float a = smoothstep(0.5, 0.08, d) * vA;" +
+        " gl_FragColor = vec4(vC, a); }"
+    });
+    var pts = new THREE.Points(geo, bulbMat);
+    pts.frustumCulled = false;
+    village.add(pts);
+  })();
+
+  /* chimney smoke: soft puffs rising, drifting and fading on a loop */
+  var smokeMat;
+  (function smoke() {
+    var per = 13, n = smokeOrigins.length * per;
+    var pos = new Float32Array(n * 3), seed = new Float32Array(n);
+    var i = 0;
+    smokeOrigins.forEach(function (o) {
+      for (var k = 0; k < per; k++) {
+        pos[i * 3] = o[0]; pos[i * 3 + 1] = o[1]; pos[i * 3 + 2] = o[2];
+        seed[i] = k / per + Math.random() * 0.03;
+        i++;
+      }
+    });
+    var geo = new THREE.BufferGeometry();
+    geo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+    geo.setAttribute("aSeed", new THREE.BufferAttribute(seed, 1));
+    smokeMat = new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false,
+      uniforms: { uTime: { value: 0 }, uPR: { value: renderer.getPixelRatio() } },
+      vertexShader:
+        "attribute float aSeed; uniform float uTime; uniform float uPR;" +
+        "varying float vA;" +
+        "void main(){ float age = fract(uTime / 5.5 + aSeed);" +
+        " vec3 p = position;" +
+        " p.y += age * 2.7;" +
+        " p.x += age * age * 1.5 + sin(uTime * 0.9 + aSeed * 40.0) * 0.14 * age;" +
+        " p.z += age * 0.35;" +
+        " vA = (1.0 - age) * smoothstep(0.0, 0.14, age) * 0.13;" +
+        " vec4 mv = modelViewMatrix * vec4(p, 1.0);" +
+        " gl_PointSize = mix(13.0, 52.0, age) * uPR * (12.0 / -mv.z);" +
+        " gl_Position = projectionMatrix * mv; }",
+      fragmentShader:
+        "varying float vA;" +
+        "void main(){ vec2 uv = gl_PointCoord - 0.5; float d = length(uv);" +
+        " float a = smoothstep(0.5, 0.05, d) * vA;" +
+        " gl_FragColor = vec4(0.82, 0.88, 0.96, a); }"
+    });
+    var pts = new THREE.Points(geo, smokeMat);
+    pts.frustumCulled = false;
+    village.add(pts);
+  })();
+
+  /* ---------------- Santa's sleigh ----------------
+     Three reindeer (lead one red-nosed) pull Santa across the sky above
+     the village: a new pass starts every 10 seconds, direction alternating,
+     arcing over the tree top so it never crosses in front of the tree.
+     Legs gallop, Santa waves, and a gold sparkle trail streams behind. */
+  var sleigh = new THREE.Group();
+  sleigh.visible = false;
+  scene.add(sleigh);
+  var deerList = [], santaWaveArm = null;
+
+  function buildReindeer(lead) {
+    var deer = new THREE.Group();
+    var parts = [];
+    var coat = "#6b4a33", dark = "#54382a", cream = "#cbb59a";
+    part(parts, UNIT_SPH, 0, 0, 0, 1.18, 0.64, 0.56, coat);
+    part(parts, UNIT_SPH, 0.42, 0.06, 0, 0.62, 0.6, 0.54, coat);
+    part(parts, UNIT_SPH, -0.46, 0.05, 0, 0.6, 0.58, 0.52, dark);
+    part(parts, UNIT_SPH, -0.02, -0.16, 0, 0.95, 0.5, 0.48, cream);
+    /* neck + head, held high in flight */
+    part(parts, UNIT_CYL, 0.68, 0.34, 0, 0.34, 0.72, 0.34, coat, 0, -0.62);
+    part(parts, UNIT_SPH, 0.98, 0.66, 0, 0.5, 0.4, 0.36, coat);
+    part(parts, UNIT_BOX, 1.24, 0.58, 0, 0.34, 0.24, 0.26, dark);
+    part(parts, UNIT_SPH, 1.42, 0.62, 0, 0.13, 0.13, 0.13,
+         lead ? "#ff3b30" : "#2b2b33");
+    part(parts, UNIT_SPH, 1.06, 0.74, 0.17, 0.07, 0.07, 0.07, "#1c1c22");
+    part(parts, UNIT_SPH, 1.06, 0.74, -0.17, 0.07, 0.07, 0.07, "#1c1c22");
+    /* antlers with tines, ears, tail */
+    [-1, 1].forEach(function (side) {
+      var z = side * 0.13;
+      part(parts, UNIT_CYL, 0.86, 1.08, z, 0.055, 0.72, 0.055, "#d8c9a8",
+           0, 0.5, side * 0.28);
+      part(parts, UNIT_CYL, 1.02, 1.16, z * 1.5, 0.04, 0.4, 0.04, "#d8c9a8",
+           0, -0.45, side * 0.4);
+      part(parts, UNIT_CYL, 0.72, 1.34, z * 1.7, 0.04, 0.38, 0.04, "#d8c9a8",
+           0, 0.9, side * 0.35);
+      part(parts, UNIT_CONE, 0.84, 0.84, side * 0.24, 0.13, 0.3, 0.13, dark,
+           0, 0.4, side * 1.15);
+    });
+    part(parts, UNIT_CONE, -0.78, 0.18, 0, 0.2, 0.42, 0.2, cream, 0, 1.9);
+    /* red harness collar with gold bells */
+    part(parts, UNIT_TOR, 0.5, 0.02, 0, 0.72, 0.78, 0.72, "#b02a30", 0, 0, 0);
+    [-0.3, 0, 0.3].forEach(function (bz) {
+      part(parts, UNIT_SPH, 0.52, -0.34, bz, 0.1, 0.1, 0.1, "#ffcf5e");
+    });
+    deer.add(mergeParts(parts, true));
+    if (lead) {
+      var nose = new THREE.Sprite(new THREE.SpriteMaterial({
+        map: glowTexture("rgba(255,90,80,0.95)", "rgba(255,40,30,0.35)"),
+        transparent: true, opacity: 0.85, depthWrite: false,
+        blending: THREE.AdditiveBlending }));
+      nose.position.set(1.44, 0.62, 0);
+      nose.scale.set(0.62, 0.62, 1);
+      deer.add(nose);
+    }
+    /* galloping legs: hip pivot + knee pivot per leg */
+    var legs = [];
+    [[0.4, 0.17, 0], [0.4, -0.17, 0.55], [-0.42, 0.17, Math.PI],
+     [-0.42, -0.17, Math.PI + 0.55]].forEach(function (lg) {
+      var hip = new THREE.Group();
+      hip.position.set(lg[0], -0.26, lg[1]);
+      var upper = [];
+      part(upper, UNIT_CYL, 0, -0.19, 0, 0.15, 0.42, 0.15, coat);
+      hip.add(mergeParts(upper, true));
+      var knee = new THREE.Group();
+      knee.position.set(0, -0.38, 0);
+      var lower = [];
+      part(lower, UNIT_CYL, 0, -0.17, 0, 0.1, 0.38, 0.1, dark);
+      part(lower, UNIT_BOX, 0.03, -0.38, 0, 0.16, 0.09, 0.12, "#2b2b33");
+      knee.add(mergeParts(lower, true));
+      hip.add(knee);
+      deer.add(hip);
+      legs.push({ hip: hip, knee: knee, off: lg[2] });
+    });
+    deer.userData.legs = legs;
+    return deer;
+  }
+
+  (function buildSleigh() {
+    var parts = [];
+    var red = "#b02a30", deepRed = "#8e2129", gold = "#d9a83c";
+    /* sleigh body with upturned dash, seat back and gold trim */
+    part(parts, UNIT_BOX, 0, 0, 0, 1.75, 0.6, 0.98, red);
+    part(parts, UNIT_SPH, 0.82, 0.12, 0, 0.55, 0.72, 0.95, red);
+    part(parts, UNIT_BOX, 0.98, 0.48, 0, 0.16, 0.62, 0.92, deepRed, 0, -0.42);
+    part(parts, UNIT_BOX, -0.86, 0.42, 0, 0.16, 0.85, 0.95, deepRed, 0, 0.22);
+    part(parts, UNIT_BOX, 0, 0.34, 0.5, 1.8, 0.09, 0.06, gold);
+    part(parts, UNIT_BOX, 0, 0.34, -0.5, 1.8, 0.09, 0.06, gold);
+    /* runners with curled fronts + struts */
+    [-0.44, 0.44].forEach(function (rz) {
+      part(parts, UNIT_BOX, 0.05, -0.66, rz, 2.35, 0.07, 0.07, gold);
+      part(parts, new THREE.TorusGeometry(0.3, 0.04, 8, 20, Math.PI * 0.95),
+           1.22, -0.38, rz, 1, 1, 1, gold, 0, -0.5);
+      part(parts, UNIT_CYL, 0.62, -0.46, rz, 0.06, 0.42, 0.06, gold);
+      part(parts, UNIT_CYL, -0.58, -0.46, rz, 0.06, 0.42, 0.06, gold);
+    });
+    /* gift sack spilling presents behind Santa */
+    part(parts, UNIT_SPH, -0.62, 0.52, 0, 0.78, 0.85, 0.78, "#3f6b4f");
+    part(parts, UNIT_BOX, -0.78, 1.02, 0.16, 0.34, 0.34, 0.34, "#c9a227", 0.4, 0.3);
+    part(parts, UNIT_BOX, -0.45, 1.06, -0.18, 0.3, 0.3, 0.3, "#3a6ea8", -0.3, -0.25);
+    part(parts, UNIT_SPH, -0.62, 1.14, 0.05, 0.26, 0.26, 0.26, "#c25e7e");
+    /* Santa: suit, belt, beard, hat */
+    part(parts, UNIT_SPH, 0.12, 0.62, 0, 0.68, 0.85, 0.6, red);
+    part(parts, UNIT_TOR, 0.12, 0.5, 0, 0.72, 0.72, 0.72, "#2b2b33", 0, 0, Math.PI / 2);
+    part(parts, UNIT_BOX, 0.44, 0.5, 0, 0.08, 0.16, 0.2, gold);
+    part(parts, UNIT_SPH, 0.16, 1.32, 0, 0.52, 0.52, 0.52, "#f2c49b");
+    part(parts, UNIT_CONE, 0.34, 0.98, 0, 0.52, 0.78, 0.5, "#ffffff", 0, 0.25, Math.PI);
+    part(parts, UNIT_SPH, 0.4, 1.28, 0, 0.12, 0.12, 0.12, "#e89a7a");
+    part(parts, UNIT_TOR, 0.14, 1.52, 0, 0.56, 0.56, 0.56, "#ffffff", 0, 0, Math.PI / 2);
+    part(parts, UNIT_CONE, 0.02, 1.86, 0, 0.54, 0.72, 0.54, red, 0, 0.42);
+    part(parts, UNIT_SPH, -0.22, 2.12, 0, 0.17, 0.17, 0.17, "#ffffff");
+    /* boots up on the dash */
+    [-0.18, 0.18].forEach(function (bz) {
+      part(parts, UNIT_CYL, 0.52, 0.34, bz, 0.2, 0.55, 0.2, deepRed, 0, 1.15);
+      part(parts, UNIT_BOX, 0.82, 0.28, bz, 0.3, 0.14, 0.16, "#2b2b33");
+    });
+    sleigh.add(mergeParts(parts, true));
+    /* rein-holding arm (front) and waving arm (back, animated) */
+    var armParts = [];
+    part(armParts, UNIT_CYL, 0.22, -0.1, 0, 0.17, 0.58, 0.17, red, 0, 1.05);
+    part(armParts, UNIT_SPH, 0.48, -0.26, 0, 0.15, 0.15, 0.15, "#ffffff");
+    var reinArm = mergeParts(armParts, true);
+    reinArm.position.set(0.28, 0.92, 0.3);
+    sleigh.add(reinArm);
+    var waveParts = [];
+    part(waveParts, UNIT_CYL, 0, 0.26, 0, 0.17, 0.58, 0.17, red);
+    part(waveParts, UNIT_SPH, 0, 0.6, 0, 0.16, 0.16, 0.16, "#ffffff");
+    santaWaveArm = new THREE.Group();
+    santaWaveArm.position.set(0.1, 0.95, -0.34);
+    santaWaveArm.add(mergeParts(waveParts, true));
+    santaWaveArm.rotation.z = 0.5;
+    sleigh.add(santaWaveArm);
+    /* lantern glow at the dash */
+    var lantern = new THREE.Sprite(new THREE.SpriteMaterial({
+      map: glowTexture("rgba(255,224,160,0.95)", "rgba(255,170,80,0.35)"),
+      transparent: true, opacity: 0.9, depthWrite: false,
+      blending: THREE.AdditiveBlending }));
+    lantern.position.set(1.18, 0.55, 0);
+    lantern.scale.set(1.25, 1.25, 1);
+    sleigh.add(lantern);
+    /* the team, single file ahead of the sleigh */
+    [2.55, 4.7, 6.85].forEach(function (dx, i) {
+      var deer = buildReindeer(i === 2);
+      deer.position.set(dx, 0.32, 0);
+      sleigh.add(deer);
+      deerList.push(deer);
+    });
+    /* harness + reins as sagging line segments */
+    var linePts = [];
+    function strap(x1, y1, z1, x2, y2, z2, sag) {
+      var mx = (x1 + x2) / 2, my = (y1 + y2) / 2 - sag, mz = (z1 + z2) / 2;
+      linePts.push(x1, y1, z1, mx, my, mz, mx, my, mz, x2, y2, z2);
+    }
+    strap(1.05, 0.25, 0, 2.15, 0.32, 0, 0.1);
+    strap(3.35, 0.4, 0, 4.3, 0.32, 0, 0.08);
+    strap(5.5, 0.4, 0, 6.45, 0.32, 0, 0.08);
+    strap(0.76, 0.66, 0.3, 7.6, 0.95, 0.12, 0.34);
+    strap(0.76, 0.66, 0.3, 7.6, 0.95, -0.12, 0.4);
+    var lineGeo = new THREE.BufferGeometry();
+    lineGeo.setAttribute("position",
+      new THREE.BufferAttribute(new Float32Array(linePts), 3));
+    sleigh.add(new THREE.LineSegments(lineGeo, new THREE.LineBasicMaterial({
+      color: 0x2e2118, transparent: true, opacity: 0.85 })));
+    sleigh.scale.set(0.92, 0.92, 0.92);
+  })();
+
+  /* gold sparkle trail shed by the sleigh */
+  var TRAIL_N = 380, trailCursor = 0, trailEmitAcc = 0;
+  var trailPos = new Float32Array(TRAIL_N * 3);
+  var trailBirth = new Float32Array(TRAIL_N);
+  for (var ti = 0; ti < TRAIL_N; ti++) trailBirth[ti] = -100;
+  var trailMat, trailGeo;
+  (function trail() {
+    trailGeo = new THREE.BufferGeometry();
+    trailGeo.setAttribute("position", new THREE.BufferAttribute(trailPos, 3)
+      .setUsage(THREE.DynamicDrawUsage));
+    trailGeo.setAttribute("aBirth", new THREE.BufferAttribute(trailBirth, 1)
+      .setUsage(THREE.DynamicDrawUsage));
+    trailMat = new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+      uniforms: { uTime: { value: 0 }, uPR: { value: renderer.getPixelRatio() } },
+      vertexShader:
+        "attribute float aBirth; uniform float uTime; uniform float uPR;" +
+        "varying float vA;" +
+        "void main(){ float age = uTime - aBirth;" +
+        " float life = clamp(1.0 - age / 1.6, 0.0, 1.0);" +
+        " vA = life * 0.9;" +
+        " vec3 p = position; p.y -= age * 0.35; p.x += sin(aBirth * 37.0) * age * 0.3;" +
+        " vec4 mv = modelViewMatrix * vec4(p, 1.0);" +
+        " gl_PointSize = (0.7 + 3.0 * life) * uPR * (12.0 / -mv.z);" +
+        " gl_Position = projectionMatrix * mv; }",
+      fragmentShader:
+        "varying float vA;" +
+        "void main(){ vec2 uv = gl_PointCoord - 0.5; float d = length(uv);" +
+        " float a = smoothstep(0.5, 0.05, d) * vA;" +
+        " gl_FragColor = vec4(1.0, 0.82, 0.45, a); }"
+    });
+    var pts = new THREE.Points(trailGeo, trailMat);
+    pts.frustumCulled = false;
+    scene.add(pts);
+  })();
+  var trailTmp = new THREE.Vector3();
+  function emitTrail(t, count) {
+    for (var i = 0; i < count; i++) {
+      trailTmp.set(-1.15 + Math.random() * 0.5, -0.5 + Math.random() * 0.9,
+                   (Math.random() - 0.5) * 0.7);
+      sleigh.localToWorld(trailTmp);
+      trailPos[trailCursor * 3] = trailTmp.x;
+      trailPos[trailCursor * 3 + 1] = trailTmp.y;
+      trailPos[trailCursor * 3 + 2] = trailTmp.z;
+      trailBirth[trailCursor] = t;
+      trailCursor = (trailCursor + 1) % TRAIL_N;
+    }
+    trailGeo.attributes.position.needsUpdate = true;
+    trailGeo.attributes.aBirth.needsUpdate = true;
+  }
+
+  /* one pass starts every 10 s (first shortly after load), ~6.5 s crossing,
+     alternating direction, arcing above the tree top */
+  var SLEIGH_FIRST = 2.0, SLEIGH_PERIOD = 10, SLEIGH_FLIGHT = 6.5;
+  var gallopPhase = 0;
+  function updateVillage(dt, t) {
+    bulbMat.uniforms.uTime.value = t;
+    smokeMat.uniforms.uTime.value = t;
+    trailMat.uniforms.uTime.value = t;
+    for (var i = 0; i < lampHalos.length; i++) {
+      lampHalos[i].material.opacity = 0.5 + Math.sin(t * 3.1 + i * 1.7) * 0.045;
+    }
+    var elapsed = t - SLEIGH_FIRST;
+    if (elapsed < 0) { sleigh.visible = false; return; }
+    var pass = Math.floor(elapsed / SLEIGH_PERIOD);
+    var local = elapsed - pass * SLEIGH_PERIOD;
+    if (local > SLEIGH_FLIGHT) { sleigh.visible = false; return; }
+    sleigh.visible = true;
+    var dir = pass % 2 === 0 ? 1 : -1;
+    var p = local / SLEIGH_FLIGHT;
+    var x = dir * (-19 + 38 * p);
+    var y = 6.55 + Math.sin(p * Math.PI) * 1.05 + Math.sin(t * 2.1) * 0.1;
+    sleigh.position.set(x, y, -9.5);
+    sleigh.rotation.y = dir > 0 ? 0 : Math.PI;
+    sleigh.rotation.z = dir * Math.cos(p * Math.PI) * 0.055 +
+      Math.sin(t * 2.1 + 0.6) * 0.02;
+    sleigh.updateMatrixWorld();
+    gallopPhase += dt * 10.5;
+    deerList.forEach(function (deer, di) {
+      deer.position.y = 0.32 + Math.sin(gallopPhase - di * 0.85) * 0.09;
+      deer.rotation.z = Math.sin(gallopPhase - di * 0.85 + 0.5) * 0.05;
+      deer.userData.legs.forEach(function (leg) {
+        var swing = Math.sin(gallopPhase - di * 0.85 + leg.off);
+        leg.hip.rotation.z = swing * 0.72;
+        leg.knee.rotation.z = Math.max(0, Math.sin(
+          gallopPhase - di * 0.85 + leg.off - 0.9)) * 0.85 - 0.12;
+      });
+    });
+    if (santaWaveArm) {
+      santaWaveArm.rotation.z = 0.5 + Math.sin(t * 6.2) * 0.42;
+      santaWaveArm.rotation.x = Math.sin(t * 6.2 + 1.2) * 0.18;
+    }
+    trailEmitAcc += dt * 110;
+    var emit = Math.floor(trailEmitAcc);
+    if (emit > 0) { trailEmitAcc -= emit; emitTrail(t, emit); }
+  }
   /* ---------------- tree particles ---------------- */
   /* tall, slender silhouette: height 8.64 (+35%), base radius 2.14 (-30%) */
   var TREE_BOTTOM = -4.42, TREE_TOP = 4.22;
@@ -984,54 +1968,179 @@
     for (var di = 0; di < 8; di++) defaults.push({ src: defaultArt(di), caption: BLESSINGS[di] });
     setPhotos(defaults);
   }
-  /* ---------------- fireworks ---------------- */
-  var bursts = [];
+  /* ---------------- fireworks ----------------
+     Rockets rise with a spark trail, then burst into 560-900 bright sparks
+     (sphere / ring / willow / crackle), with a flash at detonation. Colours
+     are pushed past 1.0 and the shader adds a hot core + twinkle, so bursts
+     read much brighter than plain PointsMaterial dots. */
+  var bursts = [], flashes = [], rockets = [];
+  var fireGlowTex = null;
+  function getFireGlowTex() {
+    if (!fireGlowTex) fireGlowTex = glowTexture("rgba(255,255,255,1)", "rgba(255,240,210,0.35)");
+    return fireGlowTex;
+  }
   function launchFirework(delay) {
     setTimeout(function () {
-      var n = 240;
-      var pos = new Float32Array(n * 3), vel = new Float32Array(n * 3), col = new Float32Array(n * 3);
-      var theme = THEMES[themeIdx];
-      var base = hexRgb(theme.colors[Math.floor(Math.random() * theme.colors.length)]);
-      var ox = (Math.random() - 0.5) * 13, oy = 4.4 + Math.random() * 3.2, oz = -3 - Math.random() * 4;
-      for (var i = 0; i < n; i++) {
-        pos[i * 3] = ox; pos[i * 3 + 1] = oy; pos[i * 3 + 2] = oz;
-        var th = Math.random() * Math.PI * 2, ph = Math.acos(2 * Math.random() - 1);
-        var sp = 1.6 + Math.random() * 2.6;
-        vel[i * 3] = sp * Math.sin(ph) * Math.cos(th);
-        vel[i * 3 + 1] = sp * Math.cos(ph);
-        vel[i * 3 + 2] = sp * Math.sin(ph) * Math.sin(th);
-        var mixW = Math.random() * 0.55;
-        col[i * 3] = base[0] + (1 - base[0]) * mixW;
-        col[i * 3 + 1] = base[1] + (1 - base[1]) * mixW;
-        col[i * 3 + 2] = base[2] + (1 - base[2]) * mixW;
+      if (rockets.length > 26) return;
+      var tx = (Math.random() - 0.5) * 15, ty = 3.9 + Math.random() * 3.9, tz = -2.5 - Math.random() * 4.5;
+      var trailN = 26;
+      var pos = new Float32Array(trailN * 3), col = new Float32Array(trailN * 3);
+      for (var i = 0; i < trailN; i++) {
+        pos[i * 3] = tx; pos[i * 3 + 1] = -5.2; pos[i * 3 + 2] = tz;
+        var f = Math.pow(1 - i / trailN, 1.6) * 1.9;
+        col[i * 3] = f; col[i * 3 + 1] = f * 0.82; col[i * 3 + 2] = f * 0.45;
       }
       var geo = new THREE.BufferGeometry();
       geo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
       geo.setAttribute("color", new THREE.BufferAttribute(col, 3));
-      var mat = new THREE.PointsMaterial({ size: 0.22, map: glowTexture("rgba(255,255,255,1)", "rgba(255,255,255,0.35)"), vertexColors: true, transparent: true,
-        opacity: 1, depthWrite: false, blending: THREE.AdditiveBlending });
-      var pts = new THREE.Points(geo, mat);
+      var pts = new THREE.Points(geo, new THREE.PointsMaterial({
+        size: 0.23, map: getFireGlowTex(), vertexColors: true, transparent: true,
+        opacity: 1, depthWrite: false, blending: THREE.AdditiveBlending }));
       pts.frustumCulled = false;
       scene.add(pts);
-      bursts.push({ pts: pts, vel: vel, life: 0, ttl: 2.4 + Math.random() * 0.8 });
+      rockets.push({ pts: pts, trail: [], x: tx + (Math.random() - 0.5) * 1.6, y: -5.2, z: tz,
+        tx: tx, ty: ty, tz: tz, t: 0, dur: 0.55 + Math.random() * 0.4 });
     }, delay || 0);
   }
-  function fireworkShow() { for (var i = 0; i < 6; i++) launchFirework(i * 260); }
-  function updateFireworks(dt) {
-    for (var b = bursts.length - 1; b >= 0; b--) {
+  function explodeFirework(ox, oy, oz) {
+    var theme = THEMES[themeIdx];
+    var kind = Math.floor(Math.random() * 4); /* 0 sphere 1 ring 2 willow 3 crackle */
+    var n = kind === 2 ? 720 + Math.floor(Math.random() * 200)
+                       : 560 + Math.floor(Math.random() * 340);
+    var pos = new Float32Array(n * 3), vel = new Float32Array(n * 3);
+    var col = new Float32Array(n * 3), size = new Float32Array(n), seed = new Float32Array(n);
+    var base = hexRgb(theme.colors[Math.floor(Math.random() * theme.colors.length)]);
+    var base2 = hexRgb(theme.colors[Math.floor(Math.random() * theme.colors.length)]);
+    if (kind === 2) { base = hexRgb("#ffcf6e"); base2 = hexRgb("#fff0c0"); }
+    /* random orthonormal basis for ring bursts */
+    var tilt = Math.random() * Math.PI, tilt2 = (Math.random() - 0.5) * 1.2;
+    var ux = Math.cos(tilt), uy = Math.sin(tilt2), uz = Math.sin(tilt);
+    var vx = -Math.sin(tilt) * Math.cos(tilt2), vy = Math.cos(tilt2), vz = Math.cos(tilt) * Math.cos(tilt2);
+    for (var i = 0; i < n; i++) {
+      pos[i * 3] = ox; pos[i * 3 + 1] = oy; pos[i * 3 + 2] = oz;
+      var sp, dx, dy, dz;
+      if (kind === 1) {
+        var a = Math.random() * Math.PI * 2;
+        sp = 2.7 + Math.random() * 1.1;
+        dx = ux * Math.cos(a) + vx * Math.sin(a);
+        dy = uy * Math.cos(a) + vy * Math.sin(a);
+        dz = uz * Math.cos(a) + vz * Math.sin(a);
+      } else {
+        var th = Math.random() * Math.PI * 2, ph = Math.acos(2 * Math.random() - 1);
+        sp = kind === 2 ? 1.5 + Math.pow(Math.random(), 0.6) * 2.3
+                        : 1.8 + Math.pow(Math.random(), 0.55) * 3.7;
+        dx = Math.sin(ph) * Math.cos(th); dy = Math.cos(ph); dz = Math.sin(ph) * Math.sin(th);
+      }
+      vel[i * 3] = dx * sp; vel[i * 3 + 1] = dy * sp; vel[i * 3 + 2] = dz * sp;
+      var src = Math.random() < 0.72 ? base : base2;
+      var c = vivid(src, 1.5 + Math.random() * 0.55, 1.48);
+      var mixW = Math.random() < 0.18 ? 0.3 + Math.random() * 0.28 : Math.random() * 0.15;
+      col[i * 3]     = c[0] + (1.35 - c[0]) * mixW;
+      col[i * 3 + 1] = c[1] + (1.3 - c[1]) * mixW;
+      col[i * 3 + 2] = c[2] + (1.25 - c[2]) * mixW;
+      size[i] = 2.3 + Math.random() * 2.5;
+      seed[i] = Math.random();
+    }
+    var geo = new THREE.BufferGeometry();
+    geo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+    geo.setAttribute("aColor", new THREE.BufferAttribute(col, 3));
+    geo.setAttribute("aSize", new THREE.BufferAttribute(size, 1));
+    geo.setAttribute("aSeed", new THREE.BufferAttribute(seed, 1));
+    var mat = new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+      uniforms: { uTime: { value: 0 }, uOpacity: { value: 1 },
+        uPR: { value: renderer.getPixelRatio() },
+        uTwinkle: { value: kind === 3 ? 1 : 0.35 } },
+      vertexShader:
+        "attribute vec3 aColor; attribute float aSize; attribute float aSeed;" +
+        "uniform float uTime; uniform float uPR; uniform float uTwinkle;" +
+        "varying vec3 vC; varying float vTw;" +
+        "void main(){ vC = aColor;" +
+        " float tw = 0.82 + 0.5 * sin(uTime * (7.0 + aSeed * 13.0) + aSeed * 43.0);" +
+        " vTw = mix(1.0, tw, uTwinkle);" +
+        " vec4 mv = modelViewMatrix * vec4(position, 1.0);" +
+        " gl_PointSize = aSize * uPR * (19.0 / -mv.z) * (0.82 + vTw * 0.28);" +
+        " gl_Position = projectionMatrix * mv; }",
+      fragmentShader:
+        "uniform float uOpacity; varying vec3 vC; varying float vTw;" +
+        "void main(){ vec2 uv = gl_PointCoord - 0.5; float d = length(uv);" +
+        " float a = smoothstep(0.5, 0.04, d); float core = smoothstep(0.26, 0.0, d);" +
+        " vec3 c = vC * (1.02 + vTw * 0.58 + core * 1.12);" +
+        " gl_FragColor = vec4(c, clamp(a * a * 0.95 + core * 0.4, 0.0, 1.0) * uOpacity); }"
+    });
+    var pts = new THREE.Points(geo, mat);
+    pts.frustumCulled = false;
+    scene.add(pts);
+    bursts.push({ pts: pts, vel: vel, life: 0,
+      ttl: kind === 2 ? 4.4 + Math.random() : 3.1 + Math.random() * 1.1,
+      gravity: kind === 2 ? 1.85 : 1.25, drag: kind === 2 ? 0.5 : 0.42 });
+    if (bursts.length > 30) {
+      var old = bursts.shift();
+      scene.remove(old.pts); old.pts.geometry.dispose(); old.pts.material.dispose();
+    }
+    /* detonation flash */
+    var flash = new THREE.Sprite(new THREE.SpriteMaterial({
+      map: getFireGlowTex(), color: new THREE.Color(base[0] + 0.55, base[1] + 0.5, base[2] + 0.45),
+      transparent: true, opacity: 0.95, depthWrite: false, blending: THREE.AdditiveBlending }));
+    flash.position.set(ox, oy, oz);
+    flash.scale.set(3.4, 3.4, 1);
+    scene.add(flash);
+    flashes.push({ sprite: flash, life: 0, ttl: 0.42 });
+  }
+  function fireworkShow() {
+    for (var i = 0; i < 16; i++) launchFirework(i * 175);
+    for (var j = 0; j < 5; j++) launchFirework(16 * 175 + 350 + j * 90); /* finale */
+  }
+  function updateFireworks(dt, t) {
+    var i, b;
+    for (i = rockets.length - 1; i >= 0; i--) {
+      var r = rockets[i];
+      r.t += dt;
+      var k = Math.min(1, r.t / r.dur), ease = 1 - Math.pow(1 - k, 2.2);
+      var x = r.x + (r.tx - r.x) * ease + Math.sin(r.t * 22) * 0.03;
+      var y = r.y + (r.ty - r.y) * ease;
+      r.trail.unshift([x, y, r.z]);
+      if (r.trail.length > 26) r.trail.pop();
+      var rp = r.pts.geometry.attributes.position.array;
+      for (var q = 0; q < 26; q++) {
+        var tp = r.trail[Math.min(q, r.trail.length - 1)] || [x, y, r.z];
+        rp[q * 3] = tp[0]; rp[q * 3 + 1] = tp[1]; rp[q * 3 + 2] = tp[2];
+      }
+      r.pts.geometry.attributes.position.needsUpdate = true;
+      if (k >= 1) {
+        scene.remove(r.pts); r.pts.geometry.dispose(); r.pts.material.dispose();
+        rockets.splice(i, 1);
+        explodeFirework(r.tx, r.ty, r.tz);
+      }
+    }
+    for (i = flashes.length - 1; i >= 0; i--) {
+      var fl = flashes[i];
+      fl.life += dt;
+      var fk = fl.life / fl.ttl;
+      var sc = 3.4 + fk * 4.2;
+      fl.sprite.scale.set(sc, sc, 1);
+      fl.sprite.material.opacity = Math.max(0, 0.95 * (1 - fk));
+      if (fk >= 1) {
+        scene.remove(fl.sprite); fl.sprite.material.dispose();
+        flashes.splice(i, 1);
+      }
+    }
+    for (b = bursts.length - 1; b >= 0; b--) {
       var burst = bursts[b];
       burst.life += dt;
       var pos = burst.pts.geometry.attributes.position.array;
-      for (var i = 0; i < pos.length / 3; i++) {
-        burst.vel[i * 3 + 1] -= 1.15 * dt;
-        var drag = Math.pow(0.42, dt);
+      var drag = Math.pow(burst.drag, dt);
+      for (i = 0; i < pos.length / 3; i++) {
+        burst.vel[i * 3 + 1] -= burst.gravity * dt;
         burst.vel[i * 3] *= drag; burst.vel[i * 3 + 1] *= drag; burst.vel[i * 3 + 2] *= drag;
         pos[i * 3] += burst.vel[i * 3] * dt;
         pos[i * 3 + 1] += burst.vel[i * 3 + 1] * dt;
         pos[i * 3 + 2] += burst.vel[i * 3 + 2] * dt;
       }
       burst.pts.geometry.attributes.position.needsUpdate = true;
-      burst.pts.material.opacity = Math.max(0, 1 - burst.life / burst.ttl);
+      burst.pts.material.uniforms.uTime.value = t || 0;
+      burst.pts.material.uniforms.uOpacity.value =
+        Math.pow(Math.max(0, 1 - burst.life / burst.ttl), 0.62);
       if (burst.life >= burst.ttl) {
         scene.remove(burst.pts);
         burst.pts.geometry.dispose(); burst.pts.material.dispose();
@@ -1100,12 +2209,13 @@
     if (!photos.length) return;
     modalIdx = ((i % photos.length) + photos.length) % photos.length;
     selectedIdx = modalIdx;
-    $("modalImg").src = photos[modalIdx].src;
+    var img = $("modalImg");
+    if (img.getAttribute("src") !== photos[modalIdx].src) img.src = photos[modalIdx].src;
     $("modalCap").textContent = photos[modalIdx].caption;
     $("capInput").value = "";
-    $("modal").classList.add("show");
+    showWindow($("modal"), true, 380);
   }
-  function closePhoto() { $("modal").classList.remove("show"); }
+  function closePhoto() { showWindow($("modal"), false, 380); }
   $("modalCloseBtn").addEventListener("click", closePhoto);
   $("prevBtn").addEventListener("click", function () { openPhoto(modalIdx - 1); });
   $("nextBtn").addEventListener("click", function () { openPhoto(modalIdx + 1); });
@@ -1120,8 +2230,11 @@
     scheduleSave();
   });
   document.addEventListener("keydown", function (e) {
-    if (e.key === "Escape") closePhoto();
-    if ($("modal").classList.contains("show")) {
+    if (e.key === "Escape") {
+      if ($("modal").classList.contains("in")) closePhoto();
+      else setPanel(false);
+    }
+    if ($("modal").classList.contains("in")) {
       if (e.key === "ArrowLeft") openPhoto(modalIdx - 1);
       if (e.key === "ArrowRight") openPhoto(modalIdx + 1);
     }
@@ -1146,7 +2259,16 @@
     toast(autoSpin ? "自动旋转已开启" : "自动旋转已暂停，拖动也能转");
     scheduleSave();
   });
-  $("panelBtn").addEventListener("click", function () { $("panel").classList.toggle("show"); });
+  function setPanel(open) {
+    showWindow($("panel"), !!open, 440);
+    document.body.classList.toggle("panel-open", !!open);
+    $("panelBtn").classList.toggle("on", !!open);
+    $("panelBtn").setAttribute("aria-expanded", open ? "true" : "false");
+  }
+  $("panelBtn").addEventListener("click", function () {
+    setPanel(!$("panel").classList.contains("in"));
+  });
+  $("panelCloseBtn").addEventListener("click", function () { setPanel(false); });
   $("countRange").addEventListener("input", function (e) {
     $("countLabel").textContent = e.target.value;
   });
@@ -1202,22 +2324,43 @@
       setPhotos(merged);
       toast("已挂上 " + list.length + " 张照片并保存到本地，点击照片可以放大，下次打开还在", 4200);
       scheduleSave();
-      launchFirework(150);
+      launchFirework(150); launchFirework(550);
     }
   });
 
   /* export a standalone HTML file with current photos embedded */
   $("exportBtn").addEventListener("click", function () {
     var clone = document.documentElement.cloneNode(true);
-    var modal = clone.querySelector("#modal"); if (modal) modal.classList.remove("show");
-    var cam = clone.querySelector("#camBox"); if (cam) cam.classList.remove("show");
-    var panel = clone.querySelector("#panel"); if (panel) panel.classList.remove("show");
+    var modal = clone.querySelector("#modal"); if (modal) modal.classList.remove("show", "in");
+    var cam = clone.querySelector("#camBox"); if (cam) cam.classList.remove("show", "in");
+    var panel = clone.querySelector("#panel"); if (panel) panel.classList.remove("show", "in");
+    var panelBtnClone = clone.querySelector("#panelBtn");
+    if (panelBtnClone) { panelBtnClone.classList.remove("on"); panelBtnClone.setAttribute("aria-expanded", "false"); }
+    var fillClone = clone.querySelector("#fillLight"); if (fillClone) fillClone.classList.remove("show");
+    var gestureStatusClone = clone.querySelector("#gestureStatus");
+    if (gestureStatusClone) gestureStatusClone.textContent = "手势识别准备中…";
+    var gestureBtnClone = clone.querySelector("#gestureBtn");
+    if (gestureBtnClone) gestureBtnClone.classList.remove("on");
     var loading = clone.querySelector("#loading"); if (loading) loading.classList.remove("gone");
     var musicBtnClone = clone.querySelector("#musicBtn");
     if (musicBtnClone) { musicBtnClone.classList.remove("on"); musicBtnClone.setAttribute("aria-pressed", "false");
       musicBtnClone.title = "配乐：All I Want for Christmas Is You（圣诞流行风格 · 合成器演奏）"; }
     /* a user-chosen local audio file is never packaged into the export */
-    var nowClone = clone.querySelector("#nowPlaying"); if (nowClone) nowClone.classList.remove("show");
+    var nowClone = clone.querySelector("#nowPlaying");
+    if (nowClone) { nowClone.classList.remove("show", "in", "collapsed", "is-playing");
+      nowClone.removeAttribute("style"); }
+    var collapseClone = clone.querySelector("#playerCollapseBtn");
+    if (collapseClone) { collapseClone.setAttribute("aria-expanded", "true");
+      collapseClone.title = "收起播放器"; collapseClone.setAttribute("aria-label", "收起播放器"); }
+    ["#nowPlayingBody", "#customChangeBtn", "#customClearBtn", "#customProgress"].forEach(function (sel) {
+      var el = clone.querySelector(sel);
+      if (el) { el.removeAttribute("inert"); el.removeAttribute("aria-hidden"); el.removeAttribute("tabindex"); }
+    });
+    var toggleClone = clone.querySelector("#customToggleBtn");
+    if (toggleClone) { toggleClone.classList.remove("is-playing", "pop"); toggleClone.classList.add("is-paused");
+      toggleClone.title = "继续播放"; toggleClone.setAttribute("aria-label", "继续播放"); }
+    var clearClone = clone.querySelector("#customClearBtn");
+    if (clearClone) { clearClone.title = "恢复默认配乐"; clearClone.setAttribute("aria-label", "恢复默认配乐"); }
     var nameClone = clone.querySelector("#customName"); if (nameClone) nameClone.textContent = "";
     var progressClone = clone.querySelector("#customProgress");
     if (progressClone) { progressClone.value = 0; progressClone.disabled = true;
@@ -1228,7 +2371,7 @@
     if (songClone) songClone.textContent = "♪ All I Want for Christmas Is You";
     var audioClone = clone.querySelector("#customAudio");
     if (audioClone) audioClone.removeAttribute("src");
-    clone.querySelector("body").classList.remove("custom-music");
+    clone.querySelector("body").classList.remove("custom-music", "panel-open", "gesture-on");
     var saveClone = clone.querySelector("#saveStatus");
     if (saveClone) { saveClone.textContent = "● 编辑后自动保存到本地"; saveClone.className = "save-status"; }
     var resetClone = clone.querySelector("#resetAllBtn");
@@ -1236,7 +2379,7 @@
     var embed = document.createElement("script");
     embed.textContent = "window.__INITIAL_STATE__=" + JSON.stringify({
       version: 1, themeIdx: themeIdx, particleCount: particleCount,
-      scatter: scatterTarget > 0.5, autoSpin: autoSpin, photos: photos
+      scatter: scatterTarget > 0.5, autoSpin: autoSpin, playerCollapsed: !!playerCollapsed, photos: photos
     }).replace(/</g, "\\u003c") + ";window.__PHOTOS__=window.__INITIAL_STATE__.photos;";
     clone.querySelector("body").insertBefore(embed, clone.querySelector("body").firstChild);
     var html = "<!doctype html>\n" + clone.outerHTML;
@@ -1259,6 +2402,8 @@
   var musicStep = 0, nextStepTime = 0;
   var STEP_DUR = 60 / 150 / 4; // 150 BPM, one step = a 16th note
   var TOTAL_STEPS = 128;       // 8 bars, then loop
+  var LOOP_DUR = TOTAL_STEPS * STEP_DUR; // one full loop, in seconds (12.8)
+  var synthPlaying = false, synthPausedPos = 0, synthLoopStartAt = 0;
   // One chord per half bar: [bass root midi, piano chord midis]
   // G - Em7 - C - D - G - Em7 - C D - G D (turnaround)
   var G_CH = [43, [59, 62, 67]], EM_CH = [40, [55, 59, 62]],
@@ -1397,29 +2542,51 @@
   var scrubbing = false;
   var DEFAULT_SONG_TITLE = "♪ All I Want for Christmas Is You";
   var DEFAULT_MUSIC_TITLE = "配乐：All I Want for Christmas Is You（圣诞流行风格 · 合成器演奏）";
+  var DEFAULT_PLAYER_NAME = "All I Want for Christmas Is You（默认配乐 · 合成器演奏）";
+  var defaultPlayerActive = false; /* default music owns the player card */
 
   function setMusicBtn(on) {
     musicOn = on;
     $("musicBtn").classList.toggle("on", on);
     $("musicBtn").setAttribute("aria-pressed", on ? "true" : "false");
   }
-  function startSynth() {
+  function synthPosition() {
+    if (!synthPlaying || !audioCtx) return synthPausedPos;
+    var pos = (audioCtx.currentTime - synthLoopStartAt) % LOOP_DUR;
+    return pos < 0 ? pos + LOOP_DUR : pos;
+  }
+  function startSynth(pos) {
     if (!ensureAudio()) {
       toast("当前环境不支持合成配乐，可以点「上传配乐」播放本地 MP3", 5000);
       return false;
     }
     if (audioCtx.state === "suspended") audioCtx.resume();
+    clearInterval(musicTimer); musicTimer = null;
     var now = audioCtx.currentTime;
     masterGain.gain.cancelScheduledValues(now);
     masterGain.gain.setValueAtTime(masterGain.gain.value, now);
     masterGain.gain.linearRampToValueAtTime(0.9, now + 0.08);
-    musicStep = 0;
-    nextStepTime = now + 0.09;
+    pos = ((pos || 0) % LOOP_DUR + LOOP_DUR) % LOOP_DUR;
+    var firstStep = Math.ceil(pos / STEP_DUR - 1e-6);
+    synthLoopStartAt = now + 0.09 - pos;
+    musicStep = firstStep % TOTAL_STEPS;
+    nextStepTime = synthLoopStartAt + firstStep * STEP_DUR;
+    synthPlaying = true;
     musicScheduler();
     musicTimer = setInterval(musicScheduler, 27);
     return true;
   }
+  function pauseSynth() {
+    synthPausedPos = synthPosition();
+    stopSynth();
+  }
+  function seekSynth(pos) {
+    synthPausedPos = ((pos % LOOP_DUR) + LOOP_DUR) % LOOP_DUR;
+    if (synthPlaying) { stopSynth(); startSynth(synthPausedPos); }
+    syncPlayerUI();
+  }
   function stopSynth() {
+    synthPlaying = false;
     clearInterval(musicTimer); musicTimer = null;
     if (!audioCtx) return;
     var stopAt = audioCtx.currentTime + 0.09;
@@ -1429,8 +2596,8 @@
     activeSources.forEach(function (src) { try { src.stop(stopAt + 0.02); } catch (e) {} });
     activeSources = [];
   }
-  /* seek bar for the custom file; the panel (and bar) only shows in custom
-     mode, so the synth accompaniment simply has no progress bar */
+  /* seek bar shared by both modes: the custom file's position, or the
+     synth loop's position within its 12.8s cycle */
   function formatTime(sec) {
     if (!isFinite(sec) || sec < 0) sec = 0;
     sec = Math.floor(sec);
@@ -1441,14 +2608,27 @@
   function paintProgress(frac, cur, dur) {
     frac = Math.max(0, Math.min(1, frac || 0));
     progressEl.style.setProperty("--p", (frac * 100) + "%");
+    $("nowPlaying").style.setProperty("--p", (frac * 100) + "%"); /* collapsed strip's mini track */
     if (!scrubbing) progressEl.value = Math.round(frac * 1000);
     curTimeEl.textContent = formatTime(cur);
     durTimeEl.textContent = formatTime(dur);
     progressEl.setAttribute("aria-valuetext", formatTime(cur) + " / " + formatTime(dur));
   }
+  function updateSynthProgress() {
+    if (!defaultPlayerActive) {
+      progressEl.disabled = true;
+      if (!scrubbing) paintProgress(0, 0, 0);
+      return;
+    }
+    progressEl.disabled = false;
+    if (scrubbing) return; // the drag preview owns the bar until release
+    var pos = synthPosition();
+    paintProgress(pos / LOOP_DUR, pos, Math.round(LOOP_DUR));
+  }
   function updateProgress() {
+    if (!customUrl) { updateSynthProgress(); return; }
     var dur = customAudio.duration;
-    if (!customUrl || !isFinite(dur) || dur <= 0) {
+    if (!isFinite(dur) || dur <= 0) {
       progressEl.disabled = true;
       if (!scrubbing) paintProgress(0, 0, 0);
       return;
@@ -1466,6 +2646,13 @@
   /* drag or click previews the target time; releasing seeks (also while paused) */
   progressEl.addEventListener("pointerdown", function () { scrubbing = true; });
   progressEl.addEventListener("input", function () {
+    if (!customUrl) {
+      if (!defaultPlayerActive) return;
+      scrubbing = true;
+      var sfrac = progressEl.value / 1000;
+      paintProgress(sfrac, sfrac * LOOP_DUR, Math.round(LOOP_DUR));
+      return;
+    }
     var dur = customAudio.duration;
     if (!isFinite(dur) || dur <= 0) return;
     scrubbing = true;
@@ -1473,6 +2660,12 @@
     paintProgress(frac, frac * dur, dur);
   });
   progressEl.addEventListener("change", function () {
+    if (!customUrl) {
+      if (defaultPlayerActive) seekSynth(progressEl.value / 1000 * LOOP_DUR);
+      scrubbing = false;
+      updateProgress();
+      return;
+    }
     var dur = customAudio.duration;
     if (isFinite(dur) && dur > 0) {
       customAudio.currentTime = Math.min(progressEl.value / 1000 * dur, Math.max(0, dur - 0.1));
@@ -1489,39 +2682,100 @@
   customAudio.addEventListener("durationchange", updateProgress);
   customAudio.addEventListener("seeked", updateProgress);
   (function progressLoop() {
-    if (customUrl) updateProgress();
+    if (customUrl || defaultPlayerActive) updateProgress();
     requestAnimationFrame(progressLoop);
   })();
-  function syncCustomUI() {
-    var playing = !!(customUrl && !customAudio.paused);
+  var lastPlaying = null;
+  function syncPlayerUI() {
+    var playing = customUrl ? !customAudio.paused
+      : !!(defaultPlayerActive && synthPlaying);
     var toggleBtn = $("customToggleBtn");
-    toggleBtn.querySelector(".ic-pause").hidden = !playing;
-    toggleBtn.querySelector(".ic-play").hidden = playing;
+    /* two separate icons, Apple-style: ⏸ shows while playing (tap to pause),
+       ▶ while paused (tap to play); CSS animates every switch between them */
+    toggleBtn.classList.toggle("is-playing", playing);
+    toggleBtn.classList.toggle("is-paused", !playing);
+    $("nowPlaying").classList.toggle("is-playing", playing);
+    if (lastPlaying !== null && lastPlaying !== playing) {
+      toggleBtn.classList.remove("pop");
+      void toggleBtn.offsetWidth; /* restart the pop animation */
+      toggleBtn.classList.add("pop");
+    }
+    lastPlaying = playing;
     toggleBtn.title = playing ? "暂停" : "继续播放";
     toggleBtn.setAttribute("aria-label", playing ? "暂停" : "继续播放");
-    if (customUrl) setMusicBtn(playing);
+    setMusicBtn(playing);
   }
+  /* fold the square player into a slim strip on the right edge (and back);
+     the strip keeps just the expand handle, note, play/pause and progress */
+  function setPlayerCollapsed(collapsed, save) {
+    playerCollapsed = !!collapsed;
+    var now = $("nowPlaying"), btn = $("playerCollapseBtn");
+    now.classList.toggle("collapsed", playerCollapsed);
+    btn.setAttribute("aria-expanded", playerCollapsed ? "false" : "true");
+    btn.title = playerCollapsed ? "展开播放器" : "收起播放器";
+    btn.setAttribute("aria-label", btn.title);
+    ["nowPlayingBody", "customChangeBtn", "customClearBtn"].forEach(function (id) {
+      var el = $(id);
+      if ("inert" in el) el.inert = playerCollapsed;
+      el.setAttribute("aria-hidden", playerCollapsed ? "true" : "false");
+    });
+    ["customProgress", "customChangeBtn", "customClearBtn"].forEach(function (id) {
+      var el = $(id);
+      if (playerCollapsed) el.setAttribute("tabindex", "-1");
+      else el.removeAttribute("tabindex");
+    });
+    if (save) scheduleSave();
+  }
+  $("playerCollapseBtn").addEventListener("click", function () {
+    setPlayerCollapsed(!playerCollapsed, true);
+  });
   function playCustom() {
     var p = customAudio.play();
     if (p && p.catch) p.catch(function () {
-      syncCustomUI();
+      syncPlayerUI();
       toast("浏览器拦下了播放，再点一次「配乐」试试", 4200);
     });
   }
   function setCustomSource(url, name, autoplay) {
     stopSynth();
+    defaultPlayerActive = false; synthPausedPos = 0;
     if (customUrl && customUrl.indexOf("blob:") === 0 && customUrl !== url) URL.revokeObjectURL(customUrl);
     customUrl = url; customName = name;
     customAudio.src = url;
     customAudio.loop = true;
     resetProgress(); // until loadedmetadata reports the new duration
     $("customName").textContent = customName;
-    $("nowPlaying").classList.add("show");
+    showWindow($("nowPlaying"), true, 380);
+    setPlayerCollapsed(playerCollapsed, false);
     document.body.classList.add("custom-music");
     $("songTitle").textContent = "♪ " + customName;
     $("musicBtn").title = "配乐：" + customName + "（本地文件，循环播放）";
-    syncCustomUI();
+    var clearBtn = $("customClearBtn");
+    clearBtn.title = "恢复默认配乐";
+    clearBtn.setAttribute("aria-label", "恢复默认配乐");
+    syncPlayerUI();
     if (autoplay) playCustom();
+  }
+  /* the default synth music gets the same player card as an uploaded file:
+     name, loop progress, play/pause, change music and restart buttons */
+  function showDefaultPlayer() {
+    defaultPlayerActive = true;
+    $("customName").textContent = DEFAULT_PLAYER_NAME;
+    document.body.classList.remove("custom-music");
+    $("songTitle").textContent = DEFAULT_SONG_TITLE;
+    $("musicBtn").title = DEFAULT_MUSIC_TITLE;
+    var clearBtn = $("customClearBtn");
+    clearBtn.title = "重新开始默认配乐";
+    clearBtn.setAttribute("aria-label", "重新开始默认配乐");
+    showWindow($("nowPlaying"), true, 380);
+    setPlayerCollapsed(playerCollapsed, false);
+    updateProgress();
+    syncPlayerUI();
+  }
+  function playDefaultMusic() {
+    if (!startSynth(synthPausedPos)) { syncPlayerUI(); return false; }
+    showDefaultPlayer();
+    return true;
   }
   function warnAudioNotSaved() {
     setSaveStatus("配乐未能保存到本地", "error");
@@ -1549,20 +2803,32 @@
       reader.readAsDataURL(file);
     });
   }
-  function clearCustom(showToast) {
+  function clearCustom(showToast, keepPlayer) {
     var url = customUrl;
     customUrl = null; customName = "";
+    stopSynth(); synthPausedPos = 0;
     customAudio.pause();
     customAudio.removeAttribute("src");
     customAudio.load();
     if (url && url.indexOf("blob:") === 0) URL.revokeObjectURL(url);
     storeDel("audio");
     resetProgress();
-    $("nowPlaying").classList.remove("show");
+    lastPlaying = null;
+    if (keepPlayer) {
+      showDefaultPlayer(); /* paused, ready: same card, default name */
+      if (showToast) toast("已恢复默认合成配乐，并清除本地保存的配乐，点播放按钮播放");
+      return;
+    }
+    defaultPlayerActive = false;
+    showWindow($("nowPlaying"), false, 380);
+    $("nowPlaying").classList.remove("is-playing");
     $("customName").textContent = "";
     document.body.classList.remove("custom-music");
     $("songTitle").textContent = DEFAULT_SONG_TITLE;
     $("musicBtn").title = DEFAULT_MUSIC_TITLE;
+    var clearBtn = $("customClearBtn");
+    clearBtn.title = "恢复默认配乐";
+    clearBtn.setAttribute("aria-label", "恢复默认配乐");
     setMusicBtn(false);
     if (showToast) toast("已恢复默认合成配乐，并清除本地保存的配乐，点「配乐」播放");
   }
@@ -1573,25 +2839,39 @@
       else { customAudio.pause(); toast("配乐已暂停"); }
       return;
     }
-    if (musicOn) { stopSynth(); setMusicBtn(false); toast("配乐已关闭"); }
-    else if (startSynth()) {
-      setMusicBtn(true);
-      toast("正在播放《All I Want for Christmas Is You》风格配乐 · 合成器现场演奏，想听原唱点「上传配乐」选本地 MP3", 4600);
+    if (synthPlaying) { pauseSynth(); syncPlayerUI(); toast("配乐已暂停"); return; }
+    var resuming = defaultPlayerActive && synthPausedPos > 0.2;
+    if (playDefaultMusic()) {
+      toast(resuming ? "继续播放默认配乐"
+        : "正在播放《All I Want for Christmas Is You》风格配乐 · 合成器现场演奏，想听原唱点「上传配乐」选本地 MP3", 4600);
     }
   });
   $("uploadMusicBtn").addEventListener("click", function () { $("audioInput").click(); });
   $("customChangeBtn").addEventListener("click", function () { $("audioInput").click(); });
   $("customToggleBtn").addEventListener("click", function () {
-    if (!customUrl) return;
-    if (customAudio.paused) { playCustom(); toast("继续播放：" + customName); }
-    else { customAudio.pause(); toast("配乐已暂停"); }
+    if (customUrl) {
+      if (customAudio.paused) { playCustom(); toast("继续播放：" + customName); }
+      else { customAudio.pause(); toast("配乐已暂停"); }
+      return;
+    }
+    if (!defaultPlayerActive) return;
+    if (synthPlaying) { pauseSynth(); syncPlayerUI(); toast("配乐已暂停"); }
+    else if (playDefaultMusic()) {
+      toast(synthPausedPos > 0.2 ? "继续播放默认配乐" : "正在播放默认配乐");
+    }
   });
-  $("customClearBtn").addEventListener("click", function () { clearCustom(true); });
-  customAudio.addEventListener("play", syncCustomUI);
-  customAudio.addEventListener("pause", syncCustomUI);
+  $("customClearBtn").addEventListener("click", function () {
+    if (customUrl) { clearCustom(true, true); return; }
+    if (!defaultPlayerActive) return;
+    seekSynth(0); /* already the default: restart the loop from the top */
+    updateProgress();
+    toast(synthPlaying ? "默认配乐已从头播放" : "默认配乐已回到开头，点播放按钮播放");
+  });
+  customAudio.addEventListener("play", syncPlayerUI);
+  customAudio.addEventListener("pause", syncPlayerUI);
   customAudio.addEventListener("error", function () {
     if (!customUrl) return;
-    clearCustom(false);
+    clearCustom(false, true);
     toast("这个音频文件放不了，已移除本地保存的配乐，换一个 MP3 试试", 4500);
   });
   $("audioInput").addEventListener("change", function (e) {
@@ -1605,10 +2885,34 @@
     saveCustomAudio(file);
     toast("正在播放你的配乐：" + customName + "，已保存到本地，下次打开自动恢复（只在本机，不上传）", 4600);
   });
-  /* ---------------- gesture recognition (MediaPipe Hands) ---------------- */
+  /* ---------------- gesture recognition (MediaPipe Hands) ----------------
+     Depth cameras: Apple TrueDepth and Huawei 3D ToF depth data are only
+     exposed to native apps (AVFoundation / Camera2); no browser API hands
+     a web page a depth stream (the W3C depth-stream draft was abandoned).
+     So this does the best a page can do:
+       1. probe enumerateDevices() for a browser-exposed depth / infrared
+          camera and, if one is usable from the front, feed it to the model
+          when the RGB camera is too dark to find a hand;
+       2. measure scene brightness, auto-enable a screen fill-light and
+          brighten/contrast-boost frames before the model in the dark;
+       3. higher-accuracy model (complexity 1), landmark smoothing, a
+          finger-angle classifier that separates pinch from fist, and a
+          watchdog that auto-restarts
+          the camera/model if frames stop (the old "suddenly dead" bug:
+          a hung send() left gestureBusy true forever). */
   var gestureOn = false, handsModel = null, camStream = null, gestureBusy = false;
-  var lastGesture = "", gestureSince = 0, pinchArmed = true, pointArmed = true;
-  var wristTrail = [];
+  var depthStream = null, depthVideo = null, depthLabel = "", depthUsable = false;
+  var busySince = 0, lastResultAt = 0, lastHandAt = 0, lastFrameSentAt = 0;
+  var loopToken = 0, restartAttempts = 0, restarting = false, lastRestartAt = 0;
+  var candidateGesture = "", candidateSince = 0, effectiveGesture = "", effectiveSince = 0;
+  var pinchArmed = true, pinchReleaseSince = 0, pointArmed = true, pointReleaseSince = 0;
+  var palmTrail = [], smoothLm = null; /* trail only measures stillness now */
+  var luminance = 140, fillLightOn = false, darkVotes = 0, brightVotes = 0, lastLightCheckAt = 0;
+  var procCanvas = document.createElement("canvas");
+  var lightCanvas = document.createElement("canvas");
+  lightCanvas.width = 32; lightCanvas.height = 24;
+  var HAND_CONNECTIONS = [[0,1],[1,2],[2,3],[3,4],[0,5],[5,6],[6,7],[7,8],[5,9],[9,10],[10,11],[11,12],
+    [9,13],[13,14],[14,15],[15,16],[13,17],[17,18],[18,19],[19,20],[0,17]];
 
   function loadScript(src) {
     return new Promise(function (resolve, reject) {
@@ -1622,97 +2926,424 @@
       setTimeout(function () { reject(new Error("timeout")); }, ms);
     })]);
   }
-  function setGestureStatus(txt) { $("gestureStatus").textContent = txt; }
+  var lastStatusText = "";
+  function setGestureStatus(txt) {
+    if (txt === lastStatusText) return;
+    lastStatusText = txt;
+    $("gestureStatus").textContent = txt;
+  }
 
   function dist(a, b) { return Math.hypot(a.x - b.x, a.y - b.y); }
-  function classify(lm) {
-    var wrist = lm[0], scale = dist(lm[0], lm[9]) || 0.1;
+  function jointAngle(a, b, c) { /* angle at b, degrees; 180 = straight */
+    var v1x = a.x - b.x, v1y = a.y - b.y, v2x = c.x - b.x, v2y = c.y - b.y;
+    var m = Math.hypot(v1x, v1y) * Math.hypot(v2x, v2y);
+    if (!m) return 180;
+    var cos = Math.max(-1, Math.min(1, (v1x * v2x + v1y * v2y) / m));
+    return Math.acos(cos) * 180 / Math.PI;
+  }
+  /* Pinch vs fist, separated by what the OTHER fingers do:
+       pinch = thumb tip touches index tip AND middle/ring/pinky stay
+               extended (at least two of them);
+       fist  = at least three fingers curled shut, whatever the thumb and
+               index tips are doing (in a fist they often touch, which is
+               exactly what used to trigger a false pinch).
+     Finger state comes from the PIP joint angle, which is scale-invariant
+     and far steadier than tip-distance ratios. */
+  function classifyDetailed(lm) {
+    var scale = dist(lm[0], lm[9]) || 0.1;
     var pinchD = dist(lm[4], lm[8]) / scale;
-    var extended = [];
-    [[8, 6], [12, 10], [16, 14], [20, 18]].forEach(function (pair) {
-      extended.push(dist(lm[pair[0]], wrist) > dist(lm[pair[1]], wrist) * 1.12);
+    var triples = [[5, 6, 8], [9, 10, 12], [13, 14, 16], [17, 18, 20]];
+    var angles = triples.map(function (t) { return jointAngle(lm[t[0]], lm[t[1]], lm[t[2]]); });
+    var extended = angles.map(function (a) { return a > 148; });
+    var curled = angles.map(function (a) { return a < 118; });
+    var extCount = extended.filter(Boolean).length;
+    var curledCount = curled.filter(Boolean).length;
+    var otherExt = (extended[1] ? 1 : 0) + (extended[2] ? 1 : 0) + (extended[3] ? 1 : 0);
+    var thumbOut = dist(lm[4], lm[17]) > dist(lm[3], lm[17]) * 1.06 &&
+                   jointAngle(lm[2], lm[3], lm[4]) > 125;
+    var name = "other";
+    if (extended[0] && !extended[1] && !extended[2] && !extended[3] &&
+        (curled[1] || curled[2]) && pinchD > 0.5) {
+      name = "point";
+    } else if (curledCount >= 3 && extCount <= 1) {
+      name = "fist";
+    } else if (pinchD < 0.4 && otherExt >= 2) {
+      name = "pinch";
+    } else if (pinchD < 0.3 && otherExt >= 1 && extended[1]) {
+      name = "pinch";
+    } else if (extCount >= 3 && pinchD > 0.52 && (thumbOut || extCount === 4)) {
+      name = "open";
+    }
+    return { name: name, pinchD: pinchD, extCount: extCount, curledCount: curledCount,
+             otherExt: otherExt, thumbOut: thumbOut, angles: angles };
+  }
+
+  function drawHandOverlay(lm) {
+    var cv = $("handOverlay"), g = cv.getContext("2d");
+    g.clearRect(0, 0, cv.width, cv.height);
+    if (!lm) return;
+    g.strokeStyle = "rgba(255,217,122,.85)"; g.lineWidth = 2.4; g.lineCap = "round";
+    HAND_CONNECTIONS.forEach(function (pair) {
+      g.beginPath();
+      g.moveTo((1 - lm[pair[0]].x) * cv.width, lm[pair[0]].y * cv.height);
+      g.lineTo((1 - lm[pair[1]].x) * cv.width, lm[pair[1]].y * cv.height);
+      g.stroke();
     });
-    var thumbOut = dist(lm[4], lm[17]) > dist(lm[3], lm[17]) * 1.08;
-    var count = extended.filter(Boolean).length + (thumbOut ? 1 : 0);
-    if (pinchD < 0.42) return "pinch";
-    if (count >= 4) return "open";
-    if (count <= 1 && !extended[0]) return "fist";
-    if (extended[0] && !extended[1] && !extended[2] && !extended[3]) return "point";
-    return "other";
+    g.fillStyle = "rgba(255,243,212,.95)";
+    lm.forEach(function (pt) {
+      g.beginPath(); g.arc((1 - pt.x) * cv.width, pt.y * cv.height, 3, 0, 7); g.fill();
+    });
+  }
+
+  function setFillLight(on) {
+    if (fillLightOn === on) return;
+    fillLightOn = on;
+    $("fillLight").classList.toggle("show", on);
+    if (on && gestureOn) toast("环境较暗，已开启屏幕补光并增强画面，把手靠近屏幕识别更准", 4200);
+  }
+  function sampleBrightness(video) {
+    var now = performance.now();
+    if (now - lastLightCheckAt < 600 || !video.videoWidth) return;
+    lastLightCheckAt = now;
+    try {
+      var g = lightCanvas.getContext("2d", { willReadFrequently: true });
+      g.drawImage(video, 0, 0, 32, 24);
+      var data = g.getImageData(0, 0, 32, 24).data, sum = 0;
+      for (var i = 0; i < data.length; i += 4) {
+        sum += 0.2126 * data[i] + 0.7152 * data[i + 1] + 0.0722 * data[i + 2];
+      }
+      luminance = sum / (data.length / 4);
+    } catch (e) { return; }
+    if (luminance < 54) { darkVotes++; brightVotes = 0; }
+    else if (luminance > 90) { brightVotes++; darkVotes = 0; }
+    else { darkVotes = 0; brightVotes = 0; }
+    if (darkVotes >= 2) setFillLight(true);
+    else if (brightVotes >= 2) setFillLight(false);
+  }
+  /* frame handed to the model: contrast/brightness boosted in the dark */
+  function prepareFrame(video) {
+    var vw = video.videoWidth || 640, vh = video.videoHeight || 480;
+    var scale = Math.min(1, 960 / vw);
+    var w = Math.round(vw * scale), h = Math.round(vh * scale);
+    if (procCanvas.width !== w || procCanvas.height !== h) {
+      procCanvas.width = w; procCanvas.height = h;
+    }
+    var g = procCanvas.getContext("2d");
+    var filter = luminance < 45 ? "brightness(1.9) contrast(1.28) saturate(1.15)"
+      : luminance < 80 ? "brightness(1.55) contrast(1.2) saturate(1.12)"
+      : luminance < 120 ? "brightness(1.22) contrast(1.1)"
+      : "brightness(1.05) contrast(1.06)";
+    try { g.filter = filter; } catch (e) {}
+    g.globalCompositeOperation = "source-over"; g.globalAlpha = 1;
+    g.drawImage(video, 0, 0, w, h);
+    if (luminance < 90) { /* screen-blend the frame onto itself: lifts shadows
+                             even where ctx.filter is unsupported */
+      g.globalCompositeOperation = "screen";
+      g.globalAlpha = luminance < 55 ? 0.42 : 0.26;
+      g.drawImage(video, 0, 0, w, h);
+      g.globalCompositeOperation = "source-over"; g.globalAlpha = 1;
+    }
+    try { g.filter = "none"; } catch (e) {}
+    return procCanvas;
   }
 
   function onHandResults(results) {
     gestureBusy = false;
     if (!gestureOn) return;
+    var now = performance.now();
+    lastResultAt = now;
+    if (now - lastRestartAt > 6000) restartAttempts = 0;
     var list = results.multiHandLandmarks;
     if (!list || !list.length) {
-      setGestureStatus("未检测到手，把手放到摄像头前");
-      lastGesture = ""; wristTrail = [];
+      drawHandOverlay(null);
+      setGestureStatus(fillLightOn
+        ? "未检测到手 · 已补光，靠近屏幕"
+        : "未检测到手，把手放到摄像头前");
+      candidateGesture = ""; effectiveGesture = ""; palmTrail = []; smoothLm = null;
+      if (now - lastHandAt > 600) { pinchArmed = true; pointArmed = true; }
       return;
     }
-    var lm = list[0];
-    var g = classify(lm);
-    var now = performance.now();
-
-    /* swipe detection from wrist movement (mirrored preview: invert x) */
-    wristTrail.push({ x: 1 - lm[0].x, t: now });
-    wristTrail = wristTrail.filter(function (p) { return now - p.t < 380; });
-    if (wristTrail.length > 3) {
-      var dx = wristTrail[wristTrail.length - 1].x - wristTrail[0].x;
-      if (Math.abs(dx) > 0.34) {
-        spinVel += (dx > 0 ? 1 : -1) * 3.2;
-        setGestureStatus(dx > 0 ? "向右挥手 · 旋转" : "向左挥手 · 旋转");
-        wristTrail = [];
-        return;
+    lastHandAt = now;
+    var raw = list[0];
+    /* exponential smoothing: steadier landmarks, fewer flicker classifications */
+    if (!smoothLm) {
+      smoothLm = raw.map(function (pt) { return { x: pt.x, y: pt.y, z: pt.z || 0 }; });
+    } else {
+      for (var i = 0; i < 21; i++) {
+        smoothLm[i].x += (raw[i].x - smoothLm[i].x) * 0.62;
+        smoothLm[i].y += (raw[i].y - smoothLm[i].y) * 0.62;
       }
     }
+    var lm = smoothLm;
+    drawHandOverlay(lm);
+    var info = classifyDetailed(lm);
+    var g = info.name;
+    var modalOpen = $("modal").classList.contains("in");
 
-    if (g !== lastGesture) { lastGesture = g; gestureSince = now; }
-    var held = now - gestureSince;
+    /* palm-centre trail (mirrored x, so +x is the user's right) */
+    var palm = { x: 1 - (lm[0].x + lm[9].x) / 2, y: (lm[0].y + lm[9].y) / 2, t: now };
+    palmTrail.push(palm);
+    palmTrail = palmTrail.filter(function (pt) { return now - pt.t < 460; });
+    var oldest = palmTrail[0], span = oldest ? (now - oldest.t) / 1000 : 0;
+    var dx = oldest ? palm.x - oldest.x : 0, dy = oldest ? palm.y - oldest.y : 0;
+    var palmSpeed = span > 0.05 ? Math.hypot(dx, dy) / span : 0;
+    /* No swipe gestures any more (no up-swipe return, no swipe to switch
+       photos or rotate the tree): every remaining gesture must be held
+       still, so a hand merely passing through the frame triggers nothing. */
+    var still = palmSpeed < 0.3;
 
-    if (g === "open") {
-      setGestureStatus("张开手掌 · 粒子散开");
-      if (held > 220 && scatterTarget < 0.5) setScatter(true);
-    } else if (g === "fist") {
-      setGestureStatus("握拳 · 聚合回圣诞树");
-      if (held > 220 && scatterTarget > 0.5) setScatter(false);
-    } else if (g === "pinch") {
-      setGestureStatus("捏合 · 打开选中的照片");
-      if (pinchArmed && held > 120) {
-        pinchArmed = false;
-        if (!$("modal").classList.contains("show")) openPhoto(selectedIdx);
+    /* --- stabilise: a gesture must hold briefly before it counts --- */
+    if (g !== candidateGesture) { candidateGesture = g; candidateSince = now; }
+    if (now - candidateSince >= 70 && effectiveGesture !== g) {
+      effectiveGesture = g; effectiveSince = candidateSince;
+    }
+    var held = effectiveGesture === g ? now - effectiveSince : 0;
+    var eg = effectiveGesture;
+
+    if (eg === "open") {
+      setGestureStatus(modalOpen ? "张开手掌 · 再捏合一次关闭" : "张开手掌 · 粒子散开");
+      if (!modalOpen && still && held > 260 && scatterTarget < 0.5) setScatter(true);
+    } else if (eg === "fist") {
+      setGestureStatus(modalOpen ? "握拳 · 再捏合一次关闭" : "握拳 · 聚合回圣诞树");
+      if (!modalOpen && still && held > 260 && scatterTarget > 0.5) setScatter(false);
+    } else if (eg === "pinch") {
+      setGestureStatus(modalOpen ? "捏合 · 再捏合一次关闭" : "捏合 · 打开选中的照片");
+      if (pinchArmed && still && held > 160) {
+        pinchArmed = false; pinchReleaseSince = 0;
+        if (modalOpen) {
+          closePhoto();
+          setGestureStatus("捏合 · 已返回圣诞树");
+          toast("已返回圣诞树");
+        } else {
+          openPhoto(selectedIdx);
+          toast("照片打开啦：再捏合一次关闭", 4200);
+        }
       }
-    } else if (g === "point") {
-      setGestureStatus("指向 · 选中下一张照片");
-      if (pointArmed && held > 260) {
-        pointArmed = false;
+    } else if (eg === "point") {
+      /* pointing only selects the next photo on the tree; it no longer
+         switches photos while one is open */
+      setGestureStatus(modalOpen ? "指向 · 再捏合一次关闭" : "指向 · 选中下一张照片");
+      if (modalOpen) pointArmed = false;
+      else if (pointArmed && still && held > 300) {
+        pointArmed = false; pointReleaseSince = 0;
         selectedIdx = (selectedIdx + 1) % Math.max(1, photos.length);
         toast("已选中第 " + (selectedIdx + 1) + " 张照片，捏合打开");
       }
-    } else {
-      setGestureStatus("手势识别中…");
+    } else if (g === "other") {
+      setGestureStatus(fillLightOn ? "识别中…（已补光）" : "手势识别中…");
     }
-    if (g !== "pinch") pinchArmed = true;
-    if (g !== "point") pointArmed = true;
+    /* re-arm only after a real release, so flicker cannot re-trigger */
+    if (eg !== "pinch") {
+      if (!pinchReleaseSince) pinchReleaseSince = now;
+      else if (now - pinchReleaseSince > 300) pinchArmed = true;
+    } else pinchReleaseSince = 0;
+    if (eg !== "point") {
+      if (!pointReleaseSince) pointReleaseSince = now;
+      else if (now - pointReleaseSince > 300) pointArmed = true;
+    } else pointReleaseSince = 0;
   }
 
-  function gestureLoop() {
-    if (!gestureOn || !handsModel) return;
+  function createHandsModel() {
+    if (handsModel && handsModel.close) {
+      try { handsModel.close(); } catch (e) {}
+    }
+    handsModel = new window.Hands({
+      locateFile: function (file) {
+        return "https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/" + file;
+      }
+    });
+    handsModel.setOptions({ maxNumHands: 1, modelComplexity: 1, selfieMode: false,
+      minDetectionConfidence: 0.5, minTrackingConfidence: 0.5 });
+    handsModel.onResults(onHandResults);
+  }
+  function ensureModel() {
+    var load = window.Hands ? Promise.resolve()
+      : withTimeout(loadScript("https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/hands.js"), 15000);
+    return load.then(function () {
+      if (!window.Hands) throw new Error("hands model unavailable");
+      if (!handsModel) createHandsModel();
+    });
+  }
+  function acquireCamera() {
+    var rich = { video: { facingMode: { ideal: "user" },
+        width: { ideal: 1280 }, height: { ideal: 720 },
+        frameRate: { ideal: 30, min: 15 },
+        advanced: [{ exposureMode: "continuous" }, { focusMode: "continuous" },
+                   { whiteBalanceMode: "continuous" }] }, audio: false };
+    var simple = { video: { facingMode: "user",
+        width: { ideal: 640 }, height: { ideal: 480 } }, audio: false };
+    return withTimeout(navigator.mediaDevices.getUserMedia(rich), 15000)
+      .catch(function (err) {
+        if (err && (err.name === "NotAllowedError" || err.name === "SecurityError")) throw err;
+        return withTimeout(navigator.mediaDevices.getUserMedia(simple), 15000);
+      });
+  }
+  function tuneTrack(stream) {
+    var track = stream.getVideoTracks()[0];
+    if (!track) return;
+    try {
+      var caps = track.getCapabilities ? track.getCapabilities() : {};
+      var advanced = [];
+      if (caps.exposureMode && caps.exposureMode.indexOf("continuous") >= 0) advanced.push({ exposureMode: "continuous" });
+      if (caps.focusMode && caps.focusMode.indexOf("continuous") >= 0) advanced.push({ focusMode: "continuous" });
+      if (caps.whiteBalanceMode && caps.whiteBalanceMode.indexOf("continuous") >= 0) advanced.push({ whiteBalanceMode: "continuous" });
+      if (advanced.length && track.applyConstraints) {
+        track.applyConstraints({ advanced: advanced }).catch(function () {});
+      }
+    } catch (e) {}
+    track.onended = function () { if (gestureOn) restartGesture("摄像头被系统中断"); };
+    track.onmute = function () {
+      if (gestureOn) setGestureStatus("摄像头画面中断，正在恢复…");
+    };
+  }
+  /* If the browser exposes a depth / infrared camera as its own device
+     (some Android builds do; iOS Safari never exposes TrueDepth), open it
+     as an auxiliary source for dark rooms. A rear ToF cannot see a hand in
+     front of the screen, so rear units are reported but not used. */
+  function probeDepthCamera() {
+    if (!navigator.mediaDevices.enumerateDevices) return;
+    navigator.mediaDevices.enumerateDevices().then(function (devices) {
+      if (!gestureOn) return;
+      var currentId = "";
+      if (camStream && camStream.getVideoTracks()[0] &&
+          camStream.getVideoTracks()[0].getSettings) {
+        currentId = camStream.getVideoTracks()[0].getSettings().deviceId || "";
+      }
+      var depthDev = null;
+      devices.forEach(function (d) {
+        if (d.kind !== "videoinput" || !d.label || d.deviceId === currentId) return;
+        if (/depth|tof|true\s?depth|infrared|\bir\b|红外|深感|3d/i.test(d.label)) depthDev = d;
+      });
+      if (!depthDev) return;
+      depthLabel = depthDev.label;
+      if (/back|rear|environment|后置|背面/i.test(depthLabel)) {
+        toast("检测到后置深度/ToF 摄像头（" + depthLabel + "），它看不到屏幕前的手，暗光时改用屏幕补光辅助识别", 6000);
+        return;
+      }
+      navigator.mediaDevices.getUserMedia({ video: {
+          deviceId: { exact: depthDev.deviceId },
+          width: { ideal: 640 }, height: { ideal: 480 } }, audio: false })
+        .then(function (stream) {
+          if (!gestureOn) { stream.getTracks().forEach(function (t) { t.stop(); }); return; }
+          depthStream = stream;
+          depthVideo = document.createElement("video");
+          depthVideo.muted = true; depthVideo.playsInline = true;
+          depthVideo.srcObject = stream;
+          return depthVideo.play();
+        }).then(function () {
+          if (!depthStream) return;
+          depthUsable = true;
+          toast("已接入浏览器暴露的深度/红外摄像头辅助识别，黑暗中会优先用它找手", 5200);
+        }).catch(function () { depthUsable = false; });
+    }).catch(function () {});
+  }
+  function attachStream(stream) {
+    camStream = stream;
+    tuneTrack(stream);
     var video = $("camVideo");
-    if (video.readyState >= 2 && !gestureBusy) {
-      gestureBusy = true;
-      handsModel.send({ image: video }).catch(function () { gestureBusy = false; });
-    }
-    requestAnimationFrame(gestureLoop);
+    video.srcObject = stream;
+    return video.play();
   }
-
+  function gestureLoop(token) {
+    if (!gestureOn || token !== loopToken) return;
+    requestAnimationFrame(function () { gestureLoop(token); });
+    var now = performance.now();
+    var video = $("camVideo");
+    sampleBrightness(video);
+    /* watchdog: a hung model call or a dead track must not kill gestures */
+    if (gestureBusy && now - busySince > 1500) {
+      gestureBusy = false;
+      restartGesture("手势模型无响应");
+      return;
+    }
+    if (lastResultAt && now - lastResultAt > 3800 && !restarting) {
+      var track = camStream && camStream.getVideoTracks()[0];
+      if (!track || track.readyState === "ended") { restartGesture("摄像头中断"); return; }
+      if (video.paused) { video.play().catch(function () {}); lastResultAt = now; return; }
+      if (video.readyState >= 2) { restartGesture("手势模型停滞"); return; }
+    }
+    if (!handsModel || gestureBusy || now - lastFrameSentAt < 30) return;
+    /* in the dark, if RGB has lost the hand and a depth/IR camera is
+       available, let it look for the hand instead */
+    var source = video;
+    if (depthUsable && depthVideo && depthVideo.readyState >= 2 &&
+        luminance < 62 && now - lastHandAt > 1300) {
+      source = depthVideo;
+    }
+    if (source.readyState < 2) return;
+    gestureBusy = true; busySince = now; lastFrameSentAt = now;
+    try {
+      handsModel.send({ image: prepareFrame(source) }).catch(function () {
+        gestureBusy = false;
+      });
+    } catch (e) {
+      gestureBusy = false;
+      restartGesture("手势模型出错");
+    }
+  }
+  function startLoop() {
+    loopToken++;
+    lastResultAt = performance.now();
+    gestureLoop(loopToken);
+  }
+  function restartGesture(reason) {
+    if (!gestureOn || restarting) return;
+    if (restartAttempts >= 4) {
+      setGestureStatus("手势多次中断，请关闭后重新开启");
+      toast("手势识别多次中断（" + reason + "），请点「手势识别」关闭后重新开启；拖动、双指缩放和点击不受影响", 6500);
+      return;
+    }
+    restarting = true;
+    restartAttempts++;
+    lastRestartAt = performance.now();
+    setGestureStatus("手势中断，正在自动恢复…");
+    loopToken++;
+    gestureBusy = false;
+    if (camStream) { camStream.getTracks().forEach(function (t) { t.stop(); }); camStream = null; }
+    var rebuildModel = /模型/.test(reason);
+    ensureModel().then(function () {
+      if (rebuildModel) createHandsModel();
+      return acquireCamera();
+    }).then(function (stream) {
+      if (!gestureOn) { stream.getTracks().forEach(function (t) { t.stop(); }); return; }
+      return attachStream(stream);
+    }).then(function () {
+      restarting = false;
+      if (!gestureOn) return;
+      setGestureStatus("手势已恢复，把手放到摄像头前");
+      startLoop();
+    }).catch(function () {
+      restarting = false;
+      if (gestureOn) setTimeout(function () { restartGesture(reason); }, 1600);
+    });
+  }
   function stopGesture() {
     gestureOn = false;
+    loopToken++;
+    restarting = false; restartAttempts = 0;
+    gestureBusy = false; smoothLm = null; palmTrail = [];
+    candidateGesture = ""; effectiveGesture = "";
+    setFillLight(false);
+    document.body.classList.remove("gesture-on");
     $("gestureBtn").classList.remove("on");
-    $("camBox").classList.remove("show");
+    showWindow($("camBox"), false, 380);
+    drawHandOverlay(null);
     if (camStream) { camStream.getTracks().forEach(function (t) { t.stop(); }); camStream = null; }
+    if (depthStream) { depthStream.getTracks().forEach(function (t) { t.stop(); }); depthStream = null; }
+    depthVideo = null; depthUsable = false;
     $("camVideo").srcObject = null;
   }
+  document.addEventListener("visibilitychange", function () {
+    if (document.visibilityState !== "visible" || !gestureOn) return;
+    /* rAF pauses in the background; revive the loop on return */
+    var video = $("camVideo");
+    if (video.paused && camStream) video.play().catch(function () {});
+    gestureBusy = false;
+    startLoop();
+  });
+  window.addEventListener("pageshow", function () {
+    if (gestureOn) startLoop();
+  });
 
   $("gestureBtn").addEventListener("click", function () {
     if (gestureOn) { stopGesture(); toast("手势识别已关闭"); return; }
@@ -1721,44 +3352,25 @@
       return;
     }
     gestureOn = true;
+    restartAttempts = 0; lastHandAt = performance.now();
+    document.body.classList.add("gesture-on");
     $("gestureBtn").classList.add("on");
-    $("camBox").classList.add("show");
+    showWindow($("camBox"), true, 380);
     setGestureStatus("正在加载手势模型（需联网）…");
-    var loadModel = window.Hands ? Promise.resolve()
-      : withTimeout(loadScript("https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/hands.js"), 15000);
-    loadModel.then(function () {
+    ensureModel().then(function () {
       if (!gestureOn) return null;
-      if (!window.Hands) throw new Error("hands model unavailable");
-      if (!handsModel) {
-        handsModel = new window.Hands({
-          locateFile: function (file) {
-            return "https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/" + file;
-          }
-        });
-        handsModel.setOptions({ maxNumHands: 1, modelComplexity: 0,
-          minDetectionConfidence: 0.6, minTrackingConfidence: 0.5 });
-        handsModel.onResults(onHandResults);
-      }
       setGestureStatus("正在打开摄像头…");
-      var gum = navigator.mediaDevices.getUserMedia({
-        video: { width: { ideal: 640 }, height: { ideal: 480 }, facingMode: "user" }, audio: false
-      });
-      gum.then(function (stream) {
-        if (!gestureOn) stream.getTracks().forEach(function (t) { t.stop(); });
-      }).catch(function () {});
-      return withTimeout(gum, 15000);
+      return acquireCamera();
     }).then(function (stream) {
       if (!stream) return;
       if (!gestureOn) { stream.getTracks().forEach(function (t) { t.stop(); }); return; }
-      camStream = stream;
-      var video = $("camVideo");
-      video.srcObject = stream;
-      return video.play();
+      return attachStream(stream);
     }).then(function () {
       if (!gestureOn || !camStream) return;
       setGestureStatus("把手放到摄像头前试试");
-      toast("手势识别已开启：张手散开，握拳聚合，捏合打开照片", 4500);
-      gestureLoop();
+      toast("手势识别已开启：张手散开，握拳聚合，捏合打开照片，再捏合一次关闭，指向选中下一张", 5200);
+      probeDepthCamera();
+      startLoop();
     }).catch(function (err) {
       var denied = err && (err.name === "NotAllowedError" || err.name === "SecurityError");
       stopGesture();
@@ -1805,7 +3417,8 @@
       cd.mesh.scale.set(cur, cur, 1);
     });
 
-    updateFireworks(dt);
+    updateFireworks(dt, t);
+    updateVillage(dt, t);
     camDist += (camTargetDist - camDist) * Math.min(1, dt * 5);
     camera.position.set(0, 0.6 + Math.sin(t * 0.24) * 0.12, camDist);
     camera.lookAt(0, 0.1, 0);
@@ -1831,6 +3444,7 @@
     }
     autoSpin = state.autoSpin !== false;
     $("spinBtn").classList.toggle("on", autoSpin);
+    setPlayerCollapsed(!!state.playerCollapsed, false);
     applyTheme(parseInt(state.themeIdx, 10) || 0, true);
     setScatter(!!state.scatter, true);
     scatterValue = scatterTarget; /* start already formed / scattered, as saved */
@@ -1893,7 +3507,7 @@
     saveDirty = false;
     clearTimeout(saveTimer);
     Promise.all([storeDel("state"), storeDel("audio")]).then(function () {
-      clearCustom(false);
+      clearCustom(false, false);
       var defaults = [];
       for (var i = 0; i < 8; i++) defaults.push({ src: defaultArt(i), caption: BLESSINGS[i] });
       setPhotos(defaults);
@@ -1902,6 +3516,7 @@
       $("countLabel").textContent = particleCount;
       autoSpin = true;
       $("spinBtn").classList.add("on");
+      setPlayerCollapsed(false, false);
       applyTheme(0, true);
       setScatter(false, true);
       scatterValue = 0;
@@ -1921,7 +3536,7 @@
     initDone = true;
     $("loading").classList.add("gone");
     toast(restoreMessage || "拖动旋转 · 点击照片放大 · 可上传自己的照片，编辑会自动保存到本地", 4600);
-    launchFirework(500); launchFirework(1100);
+    launchFirework(400); launchFirework(850); launchFirework(1300); launchFirework(1800);
   }
   setTimeout(finishInit, 2200); /* never trap on the loading screen if storage hangs */
   restoreSaved().then(function () {
