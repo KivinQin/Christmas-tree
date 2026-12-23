@@ -1,17 +1,17 @@
-# 粒子圣诞树 · Particle Christmas Tree
+# Particle Christmas Tree
 
-一棵由上万颗发光粒子组成的 3D 圣诞树，单文件 HTML，双击即可在浏览器打开。
+A 3D Christmas tree made of tens of thousands of glowing particles, in a single HTML file. Just open it in a browser.
 
-## 功能
+## Features
 
-- 上传自己的照片挂到树上，点击放大并写祝福
-- 手势识别（摄像头）：张手粒子散开成星云、握拳聚合回圣诞树、捏合打开照片、挥手旋转
-- 四种颜色主题、烟花、自动旋转、粒子数量调节
-- 上传本地 MP3 作为配乐，带进度条的液态玻璃播放浮窗
-- 本地保存：照片、祝福、主题、粒子数量与配乐自动存到本机，下次打开自动恢复
+- Upload your own photos and hang them on the tree; tap a photo to enlarge it and add a caption
+- Hand-gesture control (camera): open palm scatters the particles into a nebula, fist gathers them back into the tree, pinch opens a photo, wave to rotate
+- Four color themes, fireworks, auto-rotation, adjustable particle count
+- Upload a local MP3 as background music, with a liquid-glass player and seek bar
+- Local saving: photos, captions, theme, particle count and music are saved on your device and restored next time
 
-## 使用
+## Usage
 
-直接打开 `index.html` 即可。手势识别需要联网加载模型并授权摄像头。
+Open `index.html` in any modern browser. Gesture control needs an internet connection to load the hand-tracking model, plus camera permission.
 
 Merry Christmas 🎄
