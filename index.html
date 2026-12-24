@@ -396,6 +396,21 @@
     color: #ffffff; text-shadow: 0 1px 8px rgba(0,0,0,.55); }
   .cam .guide { margin-top: 7px; font-size: 11px; line-height: 1.7; text-align: center; color: rgba(243,234,216,.66);
     text-shadow: 0 1px 6px rgba(0,0,0,.6); }
+  /* error readouts may grow past the fixed two-line box so the failure
+     stage and reason stay fully readable instead of being clipped */
+  .cam .status.error { height: auto; min-height: 50px; }
+  /* retry / dismiss row, only shown after a failure; the preview itself
+     stays click-through, these buttons opt back in */
+  .cam .cam-actions { display: flex; gap: 8px; margin-top: 8px; pointer-events: auto; }
+  .cam .cam-actions[hidden] { display: none; }
+  .cam .cam-actions button { flex: 1; appearance: none; cursor: pointer; min-height: 38px;
+    padding: 7px 10px; border-radius: 999px; color: #ffffff; font-size: 13px;
+    border: 1px solid var(--glass-border); background: var(--glass-bg-deep);
+    box-shadow: var(--pill-shadow);
+    backdrop-filter: blur(14px) saturate(170%) brightness(1.06);
+    -webkit-backdrop-filter: blur(14px) saturate(170%) brightness(1.06);
+    text-shadow: 0 1px 8px rgba(0,0,0,.55); transition: transform .18s ease; }
+  .cam .cam-actions button:active { transform: scale(.95); }
 
   /* toast stays at the top, below the menu bar in stacking order, and never takes clicks */
   .toast {
@@ -530,6 +545,10 @@
     <canvas class="hand-overlay" id="handOverlay" width="320" height="240" aria-hidden="true"></canvas>
   </div>
   <div class="status" id="gestureStatus">手势识别准备中…</div>
+  <div class="cam-actions" id="gestureActions" hidden>
+    <button id="gestureRetryBtn" type="button">重试</button>
+    <button id="gestureDismissBtn" type="button">关闭</button>
+  </div>
   <div class="guide">张手散开 · 握拳聚合<br>捏合打开照片 · 再捏合关闭<br>指向 选中下一张</div>
 </div>
 
@@ -555,7 +574,7 @@
   </div>
   <details class="note"><summary>保存与手势说明</summary>
     <p>照片、祝福、主题、背景、粒子数量、散开/旋转状态和上传的配乐都会自动保存到本机，下次打开自动恢复（配乐需点一次播放）。导出的 HTML 包含当前照片与设置，但不打包配乐文件，打开后重新选择一次即可，之后同样会自动保存。默认配乐播放时也会显示播放器，可以暂停、收起，或拖动进度在循环里跳转。</p>
-    <p>手势识别需联网加载模型并授权摄像头，在本地文件 / App 内嵌环境下可能不可用，其余功能离线可用。苹果 TrueDepth 深感摄像头和华为 3D ToF 的深度数据只对原生 App 开放，网页拿不到；开启手势时会自动探测浏览器是否暴露了深度/红外摄像头，有就接入辅助，黑暗中还会自动开启屏幕补光并增强画面。</p>
+    <p>手势识别需要授权摄像头：安卓 App 内模型随包本地加载，不依赖网络；网页版依次从多个 CDN 镜像加载模型，全部失败时摄像头预览框会写明失败阶段和原因，并可点按重试。在本地文件环境下可能拿不到摄像头，其余功能离线可用。苹果 TrueDepth 深感摄像头和华为 3D ToF 的深度数据只对原生 App 开放，网页拿不到；开启手势时会自动探测浏览器是否暴露了深度/红外摄像头，有就接入辅助，黑暗中还会自动开启屏幕补光并增强画面。</p>
     <p>手势区分：捏合时拇指与食指相碰、其余三指伸直；握拳时四指全部收拢。捏合打开照片，再捏合一次关闭；指向选中下一张照片。</p>
   </details>
 </div>
@@ -2230,7 +2249,10 @@
     if (panelBtnClone) { panelBtnClone.classList.remove("on"); panelBtnClone.setAttribute("aria-expanded", "false"); }
     var fillClone = clone.querySelector("#fillLight"); if (fillClone) fillClone.classList.remove("show");
     var gestureStatusClone = clone.querySelector("#gestureStatus");
-    if (gestureStatusClone) gestureStatusClone.textContent = "手势识别准备中…";
+    if (gestureStatusClone) { gestureStatusClone.textContent = "手势识别准备中…";
+      gestureStatusClone.classList.remove("error"); }
+    var gestureActionsClone = clone.querySelector("#gestureActions");
+    if (gestureActionsClone) gestureActionsClone.hidden = true;
     var gestureBtnClone = clone.querySelector("#gestureBtn");
     if (gestureBtnClone) gestureBtnClone.classList.remove("on");
     var loading = clone.querySelector("#loading"); if (loading) loading.classList.remove("gone");
@@ -2783,13 +2805,25 @@
           brighten/contrast-boost frames before the model in the dark;
        3. higher-accuracy model (complexity 1), landmark smoothing, a
           finger-angle classifier that separates pinch from fist, and a
-          watchdog that auto-restarts
-          the camera/model if frames stop (the old "suddenly dead" bug:
-          a hung send() left gestureBusy true forever). */
+          watchdog that restarts the camera/model if frames stop — but
+          only a capped number of times, then it stops and says why,
+          with a tap-to-retry button (the old bug: the model files came
+          from a single CDN; on Android that fetch hung, send() never
+          returned, and the watchdog looped "正在自动恢复" forever).
+     Model loading is local-first: inside the Android APK
+     (appassets.androidplatform.net) hands.js and every model file load
+     same-origin from /assets/mediapipe/, bundled with the app, so no
+     network is involved. Elsewhere several CDN mirrors are tried in
+     turn; locateFile follows whichever source actually loaded, and
+     initialize() is awaited with a timeout so a hung model download
+     fails loudly at load time instead of inside the first send(). */
   var gestureOn = false, handsModel = null, camStream = null, gestureBusy = false;
+  var handsBase = "", handsSourceLabel = "", modelReady = false, modelLoading = null;
   var depthStream = null, depthVideo = null, depthLabel = "", depthUsable = false;
   var busySince = 0, lastResultAt = 0, lastHandAt = 0, lastFrameSentAt = 0;
   var loopToken = 0, restartAttempts = 0, restarting = false, lastRestartAt = 0;
+  var gestureSession = 0, sendErrorCount = 0;
+  var MAX_RESTARTS = 4;
   var candidateGesture = "", candidateSince = 0, effectiveGesture = "", effectiveSince = 0;
   var pinchArmed = true, pinchReleaseSince = 0, pointArmed = true, pointReleaseSince = 0;
   var palmTrail = [], smoothLm = null; /* trail only measures stillness now */
@@ -2803,20 +2837,33 @@
   function loadScript(src) {
     return new Promise(function (resolve, reject) {
       var s = document.createElement("script");
-      s.src = src; s.onload = resolve; s.onerror = reject;
+      s.src = src; s.onload = resolve;
+      s.onerror = function () {
+        if (s.parentNode) s.parentNode.removeChild(s);
+        reject(new Error("脚本加载失败"));
+      };
       document.head.appendChild(s);
     });
   }
-  function withTimeout(promise, ms) {
+  function withTimeout(promise, ms, label) {
     return Promise.race([promise, new Promise(function (resolve, reject) {
-      setTimeout(function () { reject(new Error("timeout")); }, ms);
+      setTimeout(function () { reject(new Error(label || "超时")); }, ms);
     })]);
   }
-  var lastStatusText = "";
-  function setGestureStatus(txt) {
-    if (txt === lastStatusText) return;
-    lastStatusText = txt;
-    $("gestureStatus").textContent = txt;
+  function describeErr(err) {
+    if (!err) return "未知错误";
+    var msg = err.message || String(err);
+    if (err.name && err.name !== "Error") msg = err.name + "：" + msg;
+    return msg.length > 140 ? msg.slice(0, 140) + "…" : msg;
+  }
+  var lastStatusText = "", lastStatusError = false;
+  function setGestureStatus(txt, isError) {
+    isError = !!isError;
+    if (txt === lastStatusText && isError === lastStatusError) return;
+    lastStatusText = txt; lastStatusError = isError;
+    var el = $("gestureStatus");
+    el.textContent = txt;
+    el.classList.toggle("error", isError);
   }
 
   function dist(a, b) { return Math.hypot(a.x - b.x, a.y - b.y); }
@@ -2938,6 +2985,7 @@
     if (!gestureOn) return;
     var now = performance.now();
     lastResultAt = now;
+    sendErrorCount = 0;
     if (now - lastRestartAt > 6000) restartAttempts = 0;
     var list = results.multiHandLandmarks;
     if (!list || !list.length) {
@@ -3033,26 +3081,94 @@
     } else pointReleaseSince = 0;
   }
 
-  function createHandsModel() {
+  /* Model sources, best first. In the Android APK the page is served
+     from appassets.androidplatform.net and the model files are bundled
+     with the app, so they load same-origin with no network at all; the
+     CDN mirrors remain as a fallback if the bundle is ever incomplete.
+     On the web the mirrors are tried in turn — a single CDN being slow
+     or unreachable (the Android failure) no longer kills gestures. */
+  function handsSources() {
+    var pkg = "@mediapipe/hands@0.4.1675469240/";
+    var list = [];
+    if (location.hostname === "appassets.androidplatform.net") {
+      list.push({ label: "本地模型", base: location.origin + "/assets/mediapipe/", local: true });
+    }
+    list.push({ label: "jsdelivr", base: "https://cdn.jsdelivr.net/npm/" + pkg });
+    list.push({ label: "unpkg", base: "https://unpkg.com/" + pkg });
+    list.push({ label: "fastly 镜像", base: "https://fastly.jsdelivr.net/npm/" + pkg });
+    list.push({ label: "gcore 镜像", base: "https://gcore.jsdelivr.net/npm/" + pkg });
+    if (handsBase) { /* a source that worked before goes first on rebuild */
+      list.sort(function (a, b) {
+        return (b.base === handsBase ? 1 : 0) - (a.base === handsBase ? 1 : 0);
+      });
+    }
+    return list;
+  }
+  function createHandsModel(base) {
     if (handsModel && handsModel.close) {
       try { handsModel.close(); } catch (e) {}
     }
+    modelReady = false;
     handsModel = new window.Hands({
-      locateFile: function (file) {
-        return "https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/" + file;
-      }
+      locateFile: function (file) { return base + file; }
     });
     handsModel.setOptions({ maxNumHands: 1, modelComplexity: 1, selfieMode: false,
       minDetectionConfidence: 0.5, minTrackingConfidence: 0.5 });
     handsModel.onResults(onHandResults);
+    return handsModel;
   }
+  /* Load hands.js AND fully initialize the model (wasm + graph + tflite)
+     from one source before calling it ready. Script-loaded alone proved
+     nothing: the model files are fetched lazily, and when that fetch
+     hung, the first send() hung with it and the watchdog spun forever.
+     Each source gets a script timeout and an initialize timeout; a
+     failure moves on to the next mirror, and if every source fails the
+     error names each one and why. */
   function ensureModel() {
-    var load = window.Hands ? Promise.resolve()
-      : withTimeout(loadScript("https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/hands.js"), 15000);
-    return load.then(function () {
-      if (!window.Hands) throw new Error("hands model unavailable");
-      if (!handsModel) createHandsModel();
+    if (handsModel && modelReady) return Promise.resolve();
+    if (modelLoading) return modelLoading;
+    var sources = handsSources();
+    var failures = [];
+    function attempt(i) {
+      if (i >= sources.length) {
+        var err = new Error(failures.join("；") || "没有可用的模型源");
+        err.gestureStage = "model";
+        throw err;
+      }
+      var src = sources[i];
+      setGestureStatus("正在加载手势模型（" + src.label +
+        (sources.length > 1 ? " " + (i + 1) + "/" + sources.length : "") + "）…");
+      return withTimeout(loadScript(src.base + "hands.js"),
+          src.local ? 8000 : 12000, "脚本加载超时")
+        .then(function () {
+          if (!window.Hands) throw new Error("hands.js 加载后没有 Hands");
+          var model = createHandsModel(src.base);
+          setGestureStatus("正在初始化手势模型（" + src.label + "）…");
+          var init = model.initialize ? model.initialize() : Promise.resolve();
+          return withTimeout(Promise.resolve(init),
+            src.local ? 20000 : 30000, "模型初始化超时");
+        })
+        .then(function () {
+          handsBase = src.base;
+          handsSourceLabel = src.label;
+          modelReady = true;
+        })
+        .catch(function (err) {
+          failures.push(src.label + "：" + describeErr(err));
+          if (handsModel && handsModel.close) {
+            try { handsModel.close(); } catch (e) {}
+          }
+          handsModel = null; modelReady = false;
+          return attempt(i + 1);
+        });
+    }
+    modelLoading = attempt(0).then(function () {
+      modelLoading = null;
+    }, function (err) {
+      modelLoading = null;
+      throw err;
     });
+    return modelLoading;
   }
   function acquireCamera() {
     var rich = { video: { facingMode: { ideal: "user" },
@@ -3062,10 +3178,15 @@
                    { whiteBalanceMode: "continuous" }] }, audio: false };
     var simple = { video: { facingMode: "user",
         width: { ideal: 640 }, height: { ideal: 480 } }, audio: false };
-    return withTimeout(navigator.mediaDevices.getUserMedia(rich), 15000)
+    return withTimeout(navigator.mediaDevices.getUserMedia(rich), 15000, "摄像头打开超时")
       .catch(function (err) {
         if (err && (err.name === "NotAllowedError" || err.name === "SecurityError")) throw err;
-        return withTimeout(navigator.mediaDevices.getUserMedia(simple), 15000);
+        return withTimeout(navigator.mediaDevices.getUserMedia(simple), 15000, "摄像头打开超时");
+      })
+      .catch(function (err) {
+        err = err || new Error("摄像头打开失败");
+        err.gestureStage = "camera";
+        throw err;
       });
   }
   function tuneTrack(stream) {
@@ -3132,7 +3253,11 @@
     tuneTrack(stream);
     var video = $("camVideo");
     video.srcObject = stream;
-    return video.play();
+    return Promise.resolve(video.play()).catch(function (err) {
+      err = err || new Error("摄像头画面播放失败");
+      err.gestureStage = "camera";
+      throw err;
+    });
   }
   function gestureLoop(token) {
     if (!gestureOn || token !== loopToken) return;
@@ -3140,13 +3265,15 @@
     var now = performance.now();
     var video = $("camVideo");
     sampleBrightness(video);
-    /* watchdog: a hung model call or a dead track must not kill gestures */
-    if (gestureBusy && now - busySince > 1500) {
+    /* watchdog: a hung model call or a dead track must not kill gestures,
+       but the thresholds stay generous — slow Android inference is not a
+       hang, and restarting a working model helps nobody */
+    if (gestureBusy && now - busySince > 3500) {
       gestureBusy = false;
       restartGesture("手势模型无响应");
       return;
     }
-    if (lastResultAt && now - lastResultAt > 3800 && !restarting) {
+    if (lastResultAt && now - lastResultAt > 7000 && !restarting) {
       var track = camStream && camStream.getVideoTracks()[0];
       if (!track || track.readyState === "ended") { restartGesture("摄像头中断"); return; }
       if (video.paused) { video.play().catch(function () {}); lastResultAt = now; return; }
@@ -3163,12 +3290,18 @@
     if (source.readyState < 2) return;
     gestureBusy = true; busySince = now; lastFrameSentAt = now;
     try {
-      handsModel.send({ image: prepareFrame(source) }).catch(function () {
+      handsModel.send({ image: prepareFrame(source) }).catch(function (err) {
         gestureBusy = false;
+        /* one rejected frame is noise; a run of them means the model is
+           broken, so rebuild it instead of failing silently forever */
+        if (++sendErrorCount >= 3) {
+          sendErrorCount = 0;
+          restartGesture("手势模型出错（" + describeErr(err) + "）");
+        }
       });
     } catch (e) {
       gestureBusy = false;
-      restartGesture("手势模型出错");
+      restartGesture("手势模型出错（" + describeErr(e) + "）");
     }
   }
   function startLoop() {
@@ -3176,52 +3309,97 @@
     lastResultAt = performance.now();
     gestureLoop(loopToken);
   }
+  /* Capped recovery: at most MAX_RESTARTS rebuilds, each one naming its
+     cause and attempt count in the status box. Past the cap — or when a
+     rebuild itself fails at the cap — gestures stop for real and the
+     preview box stays up with the reason and a retry button, instead of
+     looping "正在自动恢复" while nothing recovers. */
   function restartGesture(reason) {
     if (!gestureOn || restarting) return;
-    if (restartAttempts >= 4) {
-      setGestureStatus("手势多次中断，请关闭后重新开启");
-      toast("手势识别多次中断（" + reason + "），请点「手势识别」关闭后重新开启；拖动、双指缩放和点击不受影响", 6500);
+    if (restartAttempts >= MAX_RESTARTS) {
+      showGestureError("手势多次中断，已停止：" + reason + "。点「重试」重新开启",
+        "手势识别多次中断（" + reason + "），已停止自动恢复。点预览框下的「重试」重新开启；拖动、双指缩放和点击不受影响");
       return;
     }
     restarting = true;
     restartAttempts++;
+    var attempt = restartAttempts;
+    var session = gestureSession;
     lastRestartAt = performance.now();
-    setGestureStatus("手势中断，正在自动恢复…");
+    setGestureStatus("手势中断（" + reason + "），正在恢复（第 " +
+      attempt + "/" + MAX_RESTARTS + " 次）…");
     loopToken++;
-    gestureBusy = false;
+    gestureBusy = false; sendErrorCount = 0;
     if (camStream) { camStream.getTracks().forEach(function (t) { t.stop(); }); camStream = null; }
-    var rebuildModel = /模型/.test(reason);
+    if (/模型/.test(reason)) {
+      /* a wedged model is rebuilt from scratch; ensureModel retries the
+         last working source first, then the other mirrors */
+      if (handsModel && handsModel.close) {
+        try { handsModel.close(); } catch (e) {}
+      }
+      handsModel = null; modelReady = false;
+    }
     ensureModel().then(function () {
-      if (rebuildModel) createHandsModel();
+      if (!gestureOn || session !== gestureSession) return null;
+      setGestureStatus("模型已就绪（" + handsSourceLabel + "），正在重新打开摄像头…");
       return acquireCamera();
     }).then(function (stream) {
-      if (!gestureOn) { stream.getTracks().forEach(function (t) { t.stop(); }); return; }
+      if (!stream) return;
+      if (!gestureOn || session !== gestureSession) {
+        stream.getTracks().forEach(function (t) { t.stop(); }); return;
+      }
       return attachStream(stream);
     }).then(function () {
       restarting = false;
-      if (!gestureOn) return;
-      setGestureStatus("手势已恢复，把手放到摄像头前");
+      if (!gestureOn || session !== gestureSession || !camStream) return;
+      setGestureStatus("手势已恢复，未检测到手，把手放到摄像头前");
       startLoop();
-    }).catch(function () {
+    }).catch(function (err) {
       restarting = false;
-      if (gestureOn) setTimeout(function () { restartGesture(reason); }, 1600);
+      if (!gestureOn || session !== gestureSession) return;
+      var stageText = err && err.gestureStage === "model" ? "模型加载失败"
+        : err && err.gestureStage === "camera" ? "摄像头打开失败" : "恢复失败";
+      if (attempt >= MAX_RESTARTS) {
+        showGestureError(stageText + "：" + describeErr(err) + "。点「重试」重新开启",
+          "手势" + stageText + "（" + describeErr(err) +
+          "），已停止自动恢复。点预览框下的「重试」重新开启；拖动、双指缩放和点击不受影响");
+      } else {
+        setGestureStatus(stageText + "：" + describeErr(err) +
+          "，稍后重试（已试 " + attempt + "/" + MAX_RESTARTS + " 次）…", true);
+        setTimeout(function () {
+          if (gestureOn && session === gestureSession) restartGesture(reason);
+        }, 1800);
+      }
     });
   }
-  function stopGesture() {
+  function stopGesture(keepBox) {
     gestureOn = false;
+    gestureSession++;
     loopToken++;
     restarting = false; restartAttempts = 0;
-    gestureBusy = false; smoothLm = null; palmTrail = [];
+    gestureBusy = false; sendErrorCount = 0; smoothLm = null; palmTrail = [];
     candidateGesture = ""; effectiveGesture = "";
     setFillLight(false);
     document.body.classList.remove("gesture-on");
     $("gestureBtn").classList.remove("on");
-    showWindow($("camBox"), false, 380);
+    if (!keepBox) {
+      showWindow($("camBox"), false, 380);
+      $("gestureActions").hidden = true;
+    }
     drawHandOverlay(null);
     if (camStream) { camStream.getTracks().forEach(function (t) { t.stop(); }); camStream = null; }
     if (depthStream) { depthStream.getTracks().forEach(function (t) { t.stop(); }); depthStream = null; }
     depthVideo = null; depthUsable = false;
     $("camVideo").srcObject = null;
+  }
+  /* terminal failure: stop everything, but keep the preview box up with
+     the exact stage that failed, the reason, and 重试 / 关闭 buttons */
+  function showGestureError(statusText, toastText) {
+    stopGesture(true);
+    showWindow($("camBox"), true, 380);
+    setGestureStatus(statusText, true);
+    $("gestureActions").hidden = false;
+    if (toastText) toast(toastText, 7000);
   }
   document.addEventListener("visibilitychange", function () {
     if (document.visibilityState !== "visible" || !gestureOn) return;
@@ -3235,39 +3413,67 @@
     if (gestureOn) startLoop();
   });
 
-  $("gestureBtn").addEventListener("click", function () {
-    if (gestureOn) { stopGesture(); toast("手势识别已关闭"); return; }
+  function startGesture() {
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || window.isSecureContext === false) {
-      toast("当前环境拿不到摄像头（本地文件 / App 内嵌页面通常需要 HTTPS 或 App 授权摄像头），手势识别不可用；拖动、双指缩放和点击可以完成全部操作", 6500);
+      showGestureError("摄像头打开失败：当前环境拿不到摄像头（需要 HTTPS 或 App 授权摄像头）",
+        "当前环境拿不到摄像头（本地文件 / App 内嵌页面通常需要 HTTPS 或 App 授权摄像头），手势识别不可用；拖动、双指缩放和点击可以完成全部操作");
       return;
     }
     gestureOn = true;
-    restartAttempts = 0; lastHandAt = performance.now();
+    restartAttempts = 0; sendErrorCount = 0; lastHandAt = performance.now();
+    var session = ++gestureSession;
     document.body.classList.add("gesture-on");
     $("gestureBtn").classList.add("on");
+    $("gestureActions").hidden = true;
     showWindow($("camBox"), true, 380);
-    setGestureStatus("正在加载手势模型（需联网）…");
+    setGestureStatus(location.hostname === "appassets.androidplatform.net"
+      ? "正在加载手势模型（本地模型）…" : "正在加载手势模型…");
     ensureModel().then(function () {
-      if (!gestureOn) return null;
-      setGestureStatus("正在打开摄像头…");
+      if (!gestureOn || session !== gestureSession) return null;
+      setGestureStatus("模型已就绪（" + handsSourceLabel + "），正在打开摄像头…");
       return acquireCamera();
     }).then(function (stream) {
       if (!stream) return;
-      if (!gestureOn) { stream.getTracks().forEach(function (t) { t.stop(); }); return; }
+      if (!gestureOn || session !== gestureSession) {
+        stream.getTracks().forEach(function (t) { t.stop(); }); return;
+      }
       return attachStream(stream);
     }).then(function () {
-      if (!gestureOn || !camStream) return;
-      setGestureStatus("把手放到摄像头前试试");
+      if (!gestureOn || session !== gestureSession || !camStream) return;
+      setGestureStatus("模型已就绪，未检测到手，把手放到摄像头前");
       toast("手势识别已开启：张手散开，握拳聚合，捏合打开照片，再捏合一次关闭，指向选中下一张", 5200);
       probeDepthCamera();
       startLoop();
     }).catch(function (err) {
+      if (session !== gestureSession) return; /* user switched it off meanwhile */
       var denied = err && (err.name === "NotAllowedError" || err.name === "SecurityError");
-      stopGesture();
-      toast(denied
-        ? "摄像头权限被拒绝，手势识别无法开启。允许摄像头权限后重试；本地文件 / App 内嵌环境可能需要 App 授权摄像头。不用手势时，拖动、双指缩放、点击也能完成全部操作"
-        : "手势模型或摄像头加载失败（模型需联网下载，本地文件 / App 内嵌环境可能拿不到摄像头）。检查网络后重试，或用拖动、双指缩放、点击操作，其余功能不受影响", 6500);
+      if (denied) {
+        showGestureError("摄像头打开失败：权限被拒绝。允许摄像头权限后点「重试」",
+          "摄像头权限被拒绝，手势识别无法开启。允许摄像头权限后点预览框下的「重试」；本地文件 / App 内嵌环境可能需要 App 授权摄像头。不用手势时，拖动、双指缩放、点击也能完成全部操作");
+      } else if (err && err.gestureStage === "model") {
+        showGestureError("模型加载失败：" + describeErr(err) + "。点「重试」再试",
+          "手势模型加载失败（" + describeErr(err) +
+          "）。检查网络后点预览框下的「重试」；拖动、双指缩放和点击不受影响");
+      } else if (err && err.gestureStage === "camera") {
+        showGestureError("摄像头打开失败：" + describeErr(err) + "。点「重试」再试",
+          "摄像头打开失败（" + describeErr(err) +
+          "）。确认没有其他 App 占用摄像头后点预览框下的「重试」；拖动、双指缩放和点击不受影响");
+      } else {
+        showGestureError("手势开启失败：" + describeErr(err) + "。点「重试」再试",
+          "手势识别开启失败（" + describeErr(err) +
+          "）。点预览框下的「重试」再试；拖动、双指缩放和点击不受影响");
+      }
     });
+  }
+  $("gestureBtn").addEventListener("click", function () {
+    if (gestureOn) { stopGesture(); toast("手势识别已关闭"); return; }
+    startGesture();
+  });
+  $("gestureRetryBtn").addEventListener("click", function () {
+    if (!gestureOn) startGesture();
+  });
+  $("gestureDismissBtn").addEventListener("click", function () {
+    stopGesture();
   });
 
   /* ---------------- scattered field, per frame ----------------
